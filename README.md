@@ -1,24 +1,27 @@
 # Sentinel Agent knowledge base
 
-Sentinel Agent is a monitoring agent that warns users about critical application, module or OS status, and
-a self-hosted AI chatbot that explains the warnings it raised.
+Sentinel Agent watches applications, modules and servers and warns users when something is in a critical
+state. A chatbot running on our own server will later explain each warning.
 
-**Status: proposal stage. No code exists yet.** Everything here describes the *planned* system from the
-[project proposal](docs/reference/proposal.md). Nothing is built, installed or verified.
+**Status: designed, not built.** The design is approved and the step-by-step plan is waiting for review. On the testbed, only uv,
+Python 3.14 and an empty virtual environment exist so far. Everything else here describes the *planned*
+system, based on the [project proposal](docs/reference/proposal.md).
 
 ## Start here
 | Read | For |
 |---|---|
-| [CLAUDE.md](CLAUDE.md) | Working rules, commands, directory map, where things live |
-| [docs/architecture/overview.md](docs/architecture/overview.md) | Planned components and data flow |
-| [docs/architecture/design.md](docs/architecture/design.md) | Full design and delivery phases |
+| [CLAUDE.md](CLAUDE.md) | Working rules, commands, folder map, where things live |
+| [docs/architecture/overview.md](docs/architecture/overview.md) | Planned parts and how data moves between them |
+| [docs/architecture/design.md](docs/architecture/design.md) | Full design and the build phases |
 | [docs/concepts/index.md](docs/concepts/index.md) | The two features: metrics monitoring and the AI chatbot |
-| [docs/decisions/README.md](docs/decisions/README.md) | Stack decisions D1..D16 and open questions |
+| [docs/decisions/README.md](docs/decisions/README.md) | Technology decisions D1..D17 and open questions |
 | [docs/development/backlog/index.md](docs/development/backlog/index.md) | What to do next |
 | [docs/README.md](docs/README.md) | Full docs index |
 
 ## What it is not
-- Not built: no code repository content, no deployment, no running service.
-- Not a replacement for Zabbix: Zabbix collects OS and application metrics; Sentinel Agent consumes them.
-- Not a cloud LLM client: the proposal specifies a self-hosted model (llama.cpp on CPU, vLLM on GPU).
-- No web UI: users get warnings and (later) the chatbot in Microsoft Teams ([D11](docs/decisions/d11-teams-phased-delivery.md)).
+- Not built yet: no code, nothing deployed, no running service.
+- Not a replacement for Zabbix: Zabbix collects server and application metrics, and Sentinel Agent reads them.
+- Not a cloud AI service: the language model runs on our own server, with llama.cpp
+  ([D6](docs/decisions/d6-llm-runtime.md)).
+- Not a dashboard: users get warnings by email, and later ask the chatbot on one small web page
+  ([D17](docs/decisions/d17-email-warnings-web-chat.md)).

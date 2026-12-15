@@ -2,57 +2,64 @@
 
 ## 1. Read first
 1. [README.md](README.md), then [docs/architecture/overview.md](docs/architecture/overview.md), then the doc
-   for the area you touch. Update that doc in the same change ([conventions][kbconv]).
+   for the area you work on. Update that doc in the same change ([conventions][kbconv]).
 2. General agent rules: always load `core/` from the general KB at
-   `/unified/user/cj/general_kb/agent-behavior/` (start at its `README.md`). This project's docs win over
-   it for this project ([precedence][prec]).
-3. Project type: none of the general KB's types fits (no UI, not an artifact-only pipeline, and there is no
-   AI type). Apply `core/` only, with the "No UI" drops from `procedures/adapt-to-project-type.md`.
+   `/unified/user/cj/general_kb/agent-behavior/` (start at its `README.md`). If they disagree, this project's docs
+   win for this project ([precedence][prec]).
+3. Project type: none of the general KB's types fits (almost no UI, not a pipeline known only from a deployed
+   file, and there is no AI type). Use `core/` only, and drop the UI parts as `procedures/adapt-to-project-type.md`
+   says for "No UI". The one exception is the phase 4 chat page ([D17](docs/decisions/d17-email-warnings-web-chat.md)):
+   when building it, also load `project-types/web-development/` files `server-and-data.md`,
+   `auth-and-sessions.md` and `frontend-rules.md`.
 
 [kbconv]: /unified/user/cj/general_kb/agent-behavior/kb/conventions.md
 [prec]: /unified/user/cj/general_kb/agent-behavior/core/precedence.md
 
 ## 2. Where the code is
 - Code root: `sentinel_agent_codebase/` on the testbed 10.168.50.40, where all development and testing
-  happen ([D14](docs/decisions/d14-testbed-development.md)). Not created yet; planned files are in
-  [docs/architecture/code-layout.md](docs/architecture/code-layout.md).
+  happen ([D14](docs/decisions/d14-testbed-development.md)). It holds only `.venv` so far; the planned
+  files are in [docs/architecture/code-layout.md](docs/architecture/code-layout.md).
 - This machine holds only the KB: never create code, environments or containers here.
-- This KB (`/unified/user/cj/ai_agent/sentinel_agent_kb/`) is docs only. Never scaffold code into it.
+- This KB (`/unified/user/cj/ai_agent/sentinel_agent_kb/`) holds docs only. Never put code in it.
 - The proposal lives only in the KB: [docs/reference/proposal.md](docs/reference/proposal.md).
 
 ## 3. Golden rules
 Full text: [docs/development/coding-standards.md](docs/development/coding-standards.md).
-- Every server change: read-only access to data sources by default (Zabbix, ClickHouse, monitored
-  databases). MariaDB is Sentinel Agent's own store (queue, D10).
-- Every server change: validate and bind anything external before it reaches a query, command or prompt.
+- Every server change: only read from data sources (Zabbix, ClickHouse, monitored databases) unless a
+  write is approved. MariaDB is Sentinel Agent's own database (it holds the queue, D10).
+- Every server change: check anything that comes from outside, and pass it as a parameter, before it
+  reaches a query, command or prompt.
 - Every server change: secrets only in `docs/operations/credentials.local.md` or a secret store, never in
   code, logs, prompts sent to the LLM, or docs.
-- Every server change: receiver never does the work; it enqueues and returns. Workers are idempotent.
-- The target host (10.168.50.40) is a shared machine: confirm before anything hard to reverse.
-- Mark anything not observed on the real system as *unverified*.
+- Every server change: the receiver never does the work; it adds a job to the queue and returns. Running a
+  worker job twice must be safe.
+- The host (10.168.50.40) is shared: ask before anything that is hard to undo.
+- Mark anything not seen on the real system as *unverified*.
 
 ## 4. What this is, in one screen
 ```
 Zabbix / ClickHouse / other sources --webhook or request--> Receiver (FastAPI)
-      --> Message queue --> Worker --> reads sources, detects anomaly, raises warning
+      --> Message queue --> Worker --> reads sources, spots a problem, sends a warning
                                    --> stores incident context in Qdrant (embeddings)
 User question --> AI chatbot (LangGraph + self-hosted LLM) --> retrieves from Qdrant --> explanation
 ```
-Planned, not built. Detail: [docs/architecture/overview.md](docs/architecture/overview.md).
+Planned, not built. More detail: [docs/architecture/overview.md](docs/architecture/overview.md).
 
 ## 5. Build, run, test, deploy
 - Python and dependencies through uv only ([D13](docs/decisions/d13-uv-generated-config.md)): `uv run ...`,
   `uv add ...`; never edit `pyproject.toml` dependencies or `uv.lock` by hand.
-- None yet: no code. Record the commands here when the code repo is bootstrapped
+- None yet: no code. Add the commands here once the code repo is set up
   ([backlog](docs/development/backlog/index.md)).
 - Host: [docs/operations/testbed-host.md](docs/operations/testbed-host.md). Services not set up yet.
-- Credentials: described (not stored) in `docs/operations/credentials.local.md`, git-ignored.
+- Credentials: listed (without values) in `docs/operations/credentials.local.md`, which git ignores.
 
 ## 6. Source layout
 Not yet defined. Add a short tree here when the code repo has one.
 
 ## 7. Design rules
-No UI is specified; section omitted until one is.
+The only UI is the phase 4 chat page ([D17](docs/decisions/d17-email-warnings-web-chat.md)): one plain HTML
+page, no front-end framework, no build step, answers shown as text and never as HTML. Its access rules wait
+on open question 8.
 
 ## 8. KB directory map
 ```
@@ -72,8 +79,8 @@ sentinel_agent_kb/
     │   ├── metrics-monitoring.md
     │   └── ai-chatbot.md
     ├── decisions/
-    │   ├── README.md         D1..D16 lookup and open questions
-    │   └── d1-..d16-*.md     one decision per file
+    │   ├── README.md         D1..D17 lookup and open questions
+    │   └── d1-..d17-*.md     one decision per file
     ├── reference/
     │   ├── index.md
     │   ├── proposal.md       the project proposal (only copy)
@@ -87,19 +94,21 @@ sentinel_agent_kb/
         ├── coding-standards.md
         ├── review-guidelines.md
         ├── backlog/          index.md + one file per topic
+        │   └── implementation-plan/   index.md + phase-0..phase-4 plan files
         └── run-logs/blocked.md
 ```
 
 ## 9. Where things live
 | Task | Code path | Doc |
 |---|---|---|
-| Overall flow, component boundaries | not yet | [architecture/overview.md](docs/architecture/overview.md) |
+| Overall flow, what each part does | not yet | [architecture/overview.md](docs/architecture/overview.md) |
 | Goals, phases, interfaces, behaviour rules | not yet | [architecture/design.md](docs/architecture/design.md) |
 | Which file to create where | not yet | [architecture/code-layout.md](docs/architecture/code-layout.md) |
 | MariaDB tables | not yet | [reference/database-schema.md](docs/reference/database-schema.md) |
-| Anomaly detection, Zabbix and ClickHouse sources | not yet | [concepts/metrics-monitoring.md](docs/concepts/metrics-monitoring.md) |
+| Problem detection, Zabbix and ClickHouse sources | not yet | [concepts/metrics-monitoring.md](docs/concepts/metrics-monitoring.md) |
 | Chatbot, RAG, embeddings, Qdrant | not yet | [concepts/ai-chatbot.md](docs/concepts/ai-chatbot.md) |
 | Why a technology was chosen | n/a | [decisions/README.md](docs/decisions/README.md) |
 | Coding rules, definition of done | n/a | [development/index.md](docs/development/index.md) |
 | Next work, blocked work | n/a | [development/backlog/index.md](docs/development/backlog/index.md) |
-| Domain terms | n/a | [reference/glossary.md](docs/reference/glossary.md) |
+| Step-by-step build plan | n/a | [implementation-plan/index.md](docs/development/backlog/implementation-plan/index.md) |
+| Terms used in this project | n/a | [reference/glossary.md](docs/reference/glossary.md) |

@@ -4,25 +4,25 @@ status: proposed, not built
 ---
 # Database schema (MariaDB)
 
-**Proposed, not built.** Created by migration `0001_queue_incidents` ([../architecture/code-layout.md](../architecture/code-layout.md)).
+**Planned, not built.** Created by migration `0001_queue_incidents` ([../architecture/code-layout.md](../architecture/code-layout.md)).
 Queue behaviour: [../decisions/d10-mariadb-queue.md](../decisions/d10-mariadb-queue.md).
 
 ## `jobs`
 | Column | Type | Notes |
 |---|---|---|
 | `id` | BIGINT PK auto | |
-| `job_type` | VARCHAR(64) | `zabbix_event`, `generic_event`, `notify_teams`, `clickhouse_check`, `index_incident` |
+| `job_type` | VARCHAR(64) | `zabbix_event`, `generic_event`, `notify_email`, `notify_digest`, `clickhouse_check`, `index_incident` |
 | `lane` | VARCHAR(32) | `alerts`, `checks`, `slow` |
 | `dedup_key` | VARCHAR(255) UNIQUE NULL | e.g. `zabbix:<event_id>:<event_value>`; NULL for internal jobs |
-| `payload` | JSON | Validated input; never secrets |
+| `payload` | JSON | Checked input; never secrets |
 | `status` | ENUM(`pending`,`processing`,`done`,`dead`) | |
-| `attempts` | INT | Incremented on each failure |
-| `available_at` | DATETIME(6) | Not claimable before this time (backoff) |
-| `locked_until` | DATETIME(6) NULL | Set when claimed; expired rows return to `pending` |
-| `last_error` | TEXT NULL | Short error text, secrets redacted |
+| `attempts` | INT | Goes up by one on each failure |
+| `available_at` | DATETIME(6) | No worker takes it before this time (retry wait) |
+| `locked_until` | DATETIME(6) NULL | Set when a worker takes it; past this time the row goes back to `pending` |
+| `last_error` | TEXT NULL | Short error text, secrets hidden |
 | `created_at`, `updated_at` | DATETIME(6) | |
 
-Index: (`lane`, `status`, `available_at`) for the claim query.
+Index: (`lane`, `status`, `available_at`) for the query that takes jobs.
 
 ## `incidents`
 | Column | Type | Notes |
@@ -36,19 +36,19 @@ Index: (`lane`, `status`, `available_at`) for the claim query.
 | `title` | VARCHAR(512) | Trigger or rule name |
 | `status` | ENUM(`problem`,`resolved`) | |
 | `opened_at`, `resolved_at` | DATETIME(6) | `resolved_at` NULL while open |
-| `flap_count` | INT | Re-fires within the storm window |
+| `flap_count` | INT | Times it fired again within the storm window |
 | `detail` | JSON | Values, links, context for indexing |
-| `indexed_at` | DATETIME(6) NULL | Last upsert to Qdrant (phase 3) |
+| `indexed_at` | DATETIME(6) NULL | Last time it was saved to Qdrant (phase 3) |
 
 ## `notifications`
 | Column | Type | Notes |
 |---|---|---|
 | `id` | BIGINT PK auto | |
-| `incident_id` | BIGINT FK NULL | NULL for a digest card |
+| `incident_id` | BIGINT FK NULL | NULL for a summary (digest) email |
 | `kind` | ENUM(`problem`,`resolved`,`digest`) | |
 | `status` | ENUM(`sent`,`held`,`failed`) | `held` while the storm guard is active |
 | `sent_at` | DATETIME(6) NULL | |
-| `job_id` | BIGINT | The `notify_teams` job that sent it |
+| `job_id` | BIGINT UNIQUE | The `notify_email` or `notify_digest` job that wrote it; unique, so a re-run job cannot send again |
 
-Retention *(builder's call)*: `done` jobs deleted after 14 days, `dead` jobs after 90 days; incidents and
-notifications kept.
+How long rows are kept *(builder's call)*: `done` jobs are deleted after 14 days, `dead` jobs after 90 days;
+incidents and notifications are kept.

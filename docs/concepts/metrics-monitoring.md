@@ -4,30 +4,30 @@ status: proposed, not built
 ---
 # Critical metrics monitoring
 
-**Proposed, not built.** Source: [proposal](../reference/proposal.md), feature 1.
+**Planned, not built.** Source: [proposal](../reference/proposal.md), feature 1.
 
 ## What it does
-Captures anomalous metric values from several data sources and warns users about critical application,
-module or OS status.
+Spots unusual metric values from several data sources and warns users when an application, module or server
+is in a critical state.
 
 ## Data sources
 | Source | What is watched | Notes |
 |---|---|---|
-| Database data (e.g. ClickHouse) | Trends and anomalies in data a user chooses to monitor | Which tables, which rules, and how ClickHouse is reached are open |
-| Zabbix | Application-level resource usage | Collected by Zabbix ([D1](../decisions/d1-zabbix-monitoring.md)) |
-| Zabbix | OS-level resource usage | |
+| Database data (e.g. ClickHouse) | Trends and unusual values in data a user chooses to watch | Which tables, which rules, and how we connect to ClickHouse are open |
+| Zabbix | Resource use per application | Collected by Zabbix ([D1](../decisions/d1-zabbix-monitoring.md)) |
+| Zabbix | Resource use per server | |
 | Zabbix | TPS (transactions per second) | |
 
 ## Detection
-Zabbix problems come from Zabbix's own triggers. ClickHouse checks in phase 3 are fixed thresholds per rule
-(user decision); trend and anomaly detection is a later backlog item.
+Zabbix problems come from Zabbix's own triggers. ClickHouse checks in phase 3 compare a value with a fixed
+threshold per rule (user decision). Spotting trends and unusual patterns is a later backlog item.
 
 ## Warnings
-Users are warned in a Microsoft Teams channel through a one-way Workflows webhook
-([D11](../decisions/d11-teams-phased-delivery.md)); behaviour rules (severity filter, storm guard) are in
+Users are warned by email through the company SMTP relay
+([D17](../decisions/d17-email-warnings-web-chat.md)); the rules for what gets sent (severity filter, storm guard) are in
 [../architecture/design.md](../architecture/design.md#behaviour-rules).
 
 ## Open points
-- How Zabbix delivers to the receiver: the design defaults to a webhook media type.
+- How Zabbix sends events to the receiver: the design uses a webhook media type by default.
 
-These are tracked in [../decisions/README.md](../decisions/README.md#open-questions).
+Tracked in [../decisions/README.md](../decisions/README.md#open-questions).

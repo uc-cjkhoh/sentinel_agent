@@ -4,173 +4,189 @@ status: proposed, not built
 ---
 # Design
 
-**Proposed, not built.** The builder's reference for Sentinel Agent. High-level shape:
+**Planned, not built.** The reference for whoever builds Sentinel Agent. Big picture:
 [overview.md](overview.md). Files to create: [code-layout.md](code-layout.md). Tables:
 [../reference/database-schema.md](../reference/database-schema.md). Items marked *(builder's call)* were
-chosen during design and can be changed without asking; everything else was decided by the user or the
-proposal.
+chosen while designing and can be changed without asking. Everything else was decided by the user or comes
+from the proposal.
 
-## Intent
-Operations staff should learn quickly, in Microsoft Teams, when an application, module or OS on a monitored
-system is in a critical state, and later be able to ask a self-hosted chatbot why it happened. Zabbix already
-detects most problems; Sentinel Agent turns them into readable, deduplicated warnings, adds checks on
-database data that Zabbix does not cover, and keeps incident history for the chatbot.
+## Purpose
+Operations staff should find out quickly, by email, when an application, module or server is in a
+critical state. Later they should be able to ask a chatbot running on our own server why it happened. Zabbix
+already finds most problems. Sentinel Agent turns them into clear warnings with no repeats, adds checks on
+database data that Zabbix does not cover, and keeps a history of incidents for the chatbot.
 
 ## Goals
-1. Every Zabbix problem and recovery at or above the configured severity reaches the Teams channel once.
+1. Every Zabbix problem and recovery at or above the set severity reaches the recipients by email once (in a rare
+   crash, twice; see the at-least-once note under Behaviour rules).
 2. No alert is lost when a Sentinel Agent service restarts or crashes.
 3. Rule checks on ClickHouse data raise the same kind of warning as Zabbix problems.
 4. Incident history is stored in Qdrant from phase 3, so the chatbot has context on day one.
-5. The chatbot (phase 4) explains a warning from that history, using a self-hosted model.
+5. The chatbot (phase 4) explains a warning from that history, using a model on our own server.
 
 ## Non-goals
 - Collecting metrics: Zabbix does that ([D1](../decisions/d1-zabbix-monitoring.md)).
-- A web UI or dashboard.
-- High availability across hosts; one host is enough.
-- Automatic remediation: Sentinel Agent warns and explains, it never acts on monitored systems.
+- A dashboard. The only web page is the phase 4 chat page ([D17](../decisions/d17-email-warnings-web-chat.md)).
+- Running on several hosts for failover; one host is enough.
+- Fixing problems automatically: Sentinel Agent warns and explains, and never changes monitored systems.
 
-## Anti-goals (failure even if it works)
-- Alert floods: one flapping trigger filling the channel. Duplicates and storms are suppressed.
+## Must not happen (a failure even if everything else works)
+- Alert floods, such as one trigger that keeps firing and clearing filling the inbox. Repeats and bursts
+  are held back.
 - Writing to Zabbix, ClickHouse or any monitored database.
-- Incident data or prompts sent to an outside LLM service.
-- Secrets in a Teams message, log line, prompt or Qdrant payload.
+- Incident data or prompts sent to an outside AI service.
+- Secrets in an email, chat answer, log line, prompt or Qdrant payload.
 
 ## Constraints
 - One host, 10.168.50.40: development, testing and production ([D14](../decisions/d14-testbed-development.md)).
-  CPU-only, 8 vCPU, 15 GiB RAM, Docker 29.9, Compose v5.6, uv 0.13.15 and Python 3.14.11 installed
+  No GPU, 8 vCPU, 15 GiB RAM, Docker 29.9, Compose v5.6, uv 0.13.15 and Python 3.14.11 installed
   ([testbed host](../operations/testbed-host.md)).
 - Python 3.14 ([D8](../decisions/d8-receiver-queue-worker.md)); one package, Docker Compose
   ([D12](../decisions/d12-docker-compose-single-package.md)).
-- Phases 1-3 need only outbound HTTPS (to the Teams Workflows webhook); no inbound route from the internet
-  ([D11](../decisions/d11-teams-phased-delivery.md)). Phase 4 needs an inbound route for the Teams bot.
+- No inbound route from the internet in any phase ([D17](../decisions/d17-email-warnings-web-chat.md)).
+  Phases 2-3 need outbound SMTP to the company relay (*unverified*); the phase 4 chat page is served on the
+  testbed's own network.
 - MariaDB holds the queue ([D10](../decisions/d10-mariadb-queue.md)); Qdrant holds incident context and
   long-term chat memory ([D4](../decisions/d4-qdrant.md), [D9](../decisions/d9-qdrant-long-term-memory.md)).
 
-## Approaches considered
-| Approach | Trade-off | Outcome |
+## Options considered
+| Option | Pros and cons | Result |
 |---|---|---|
 | One package, several entry points, Docker Compose | Same setup in dev and on the host; needs Docker on the host | **Chosen** by the user ([D12](../decisions/d12-docker-compose-single-package.md)) |
-| One package under systemd, native installs | No Docker needed; manual upgrades, dev and prod drift | Fallback if Docker is not allowed; code unchanged |
-| One repo or image per service | Isolation and separate releases; duplicated config, too heavy for one host | Rejected |
+| One package under systemd, installed directly | No Docker needed; upgrades by hand, dev and prod drift apart | Backup plan if Docker is not allowed; code stays the same |
+| One repo or image per service | Parts kept apart and released separately; repeated config, too heavy for one host | Rejected |
 
-Warnings: one-way Teams Workflows webhook first, interactive Teams bot later (user decision, D11). A
-two-way bot from the start was set aside because it needs an inbound public route.
+Warnings by email and a small web chat page (user decision, D17). Microsoft Teams (D11, superseded) was
+dropped because its chatbot needed a route in from the internet, Azure registrations and a Teams admin.
 
 ## Phases
-| Phase | Delivers | Done when |
+| Phase | Builds | Done when |
 |---|---|---|
-| 1. Foundations | Code repo, tooling, settings, MariaDB schema, queue library, compose skeleton | The check commands pass; migrations apply to a fresh MariaDB container |
-| 2. Zabbix to Teams | Receiver, worker, Zabbix webhook media type, Teams notifier, storm guard, Dockerised test Zabbix ([D15](../decisions/d15-dockerised-test-zabbix.md)) | A problem raised in the test Zabbix and its recovery each appear once in a test Teams channel |
-| 3. ClickHouse checks and incident memory | Scheduler, threshold rule files, ClickHouse source, embedding service, Qdrant indexer (incident records only), test ClickHouse in `clickhouse-testenv` ([D16](../decisions/d16-clickhouse-testenv.md)) | A rule breach warns in Teams; every incident is searchable in Qdrant |
-| 4. Chatbot | LLM runtime, LangGraph chatbot, Teams bot, checkpointer, long-term memory | A user asks the bot about a warning in Teams and gets an answer grounded in stored context |
+| 1. Foundations | Code repo, tools, settings, MariaDB tables, queue code, basic compose file | The check commands pass; migrations apply to a fresh MariaDB container |
+| 2. Zabbix to email | Receiver, worker, Zabbix webhook media type, email notifier, storm guard, Dockerised test Zabbix ([D15](../decisions/d15-dockerised-test-zabbix.md)), Mailpit test mailbox | A problem raised in the test Zabbix and its recovery each arrive once as an email in the test mailbox |
+| 3. ClickHouse checks and incident memory | Scheduler, threshold rule files, ClickHouse source, embedding service, Qdrant indexer (incident records only), test ClickHouse in `clickhouse-testenv` ([D16](../decisions/d16-clickhouse-testenv.md)) | A rule breach sends a warning email; every incident is searchable in Qdrant |
+| 4. Chatbot | LLM runtime, LangGraph chatbot, web chat page, checkpointer, long-term memory | A user asks about a warning on the chat page and gets an answer based on the stored history |
 
-Phase 4 is blocked until the network team provides an inbound route and Azure bot registration.
+Phase 4 needs open question 8 (who may open the chat page, and how users are identified) answered before
+the chat page is built.
 
-## Components
-| Component | Entry point | Phase | Responsibility |
+## Parts
+| Part | Command | Phase | Job |
 |---|---|---|---|
-| Receiver | `sentinel receiver` | 2 | FastAPI. Authenticates, validates, inserts one job, returns 202. No other work. |
-| Worker | `sentinel worker --lanes ...` | 2 | Claims jobs, runs the handler for the job type, completes or retries. |
-| Scheduler | `sentinel scheduler` | 3 | Enqueues a `clickhouse_check` job for each rule when it is due. Never runs checks itself. |
-| Migrations | `sentinel migrate` | 1 | Applies Alembic migrations to MariaDB. |
-| Bot | `sentinel bot` | 4 | Teams messaging endpoint; passes messages to the chatbot graph. |
+| Receiver | `sentinel receiver` | 2 | FastAPI. Checks the token and the input, adds one job, returns 202. Nothing else. |
+| Worker | `sentinel worker --lanes ...` | 2 | Takes jobs, runs the handler for the job type, marks them done or retries. |
+| Scheduler | `sentinel scheduler` | 3 | Adds a `clickhouse_check` job for each rule when it is due. Never runs checks itself. |
+| Migrations | `sentinel migrate` | 1 | Applies Alembic database migrations to MariaDB. |
+| Web | `sentinel web` | 4 | Serves the chat page and its chat endpoint, and passes each question to the chatbot. Separate from the receiver. |
 | MariaDB | compose service | 1 | Queue, incidents, notifications. |
 | Qdrant | compose service | 3 | `incident_context` and `chat_memory` collections. |
-| Embeddings | compose service | 3 | Serves Qwen3-Embedding-4B over HTTP *(builder's call: a separate container, so the Python 3.14 app never loads model libraries; llama.cpp server in embedding mode, since the testbed is CPU-only)*. |
+| Embeddings | compose service | 3 | Serves Qwen3-Embedding-4B over HTTP *(builder's call: its own container, so the Python 3.14 app never loads model libraries; llama.cpp server in embedding mode, since the testbed has no GPU)*. |
 | LLM runtime | compose service | 4 | llama.cpp server with an OpenAI-compatible API ([D6](../decisions/d6-llm-runtime.md)). |
 
 ## Job types and lanes
 | Job type | Created by | Handler does | Lane |
 |---|---|---|---|
-| `zabbix_event` | Receiver | Upsert the incident (problem or recovery), apply storm guard, enqueue `notify_teams` | `alerts` |
+| `zabbix_event` | Receiver | Create or update the incident (problem or recovery), queue `notify_email` | `alerts` |
 | `generic_event` | Receiver | Same as above for other components using the `/events` contract | `alerts` |
-| `notify_teams` | Worker | Render an Adaptive Card, POST to the Workflows webhook, record the notification | `alerts` |
-| `clickhouse_check` | Scheduler | Run the rule's bounded read-only query, compare, open or resolve an incident | `checks` |
-| `index_incident` | Worker, after an incident changes | Build the incident text, embed it, upsert into Qdrant | `slow` |
+| `notify_email` | Worker | Apply the storm guard, build the email, send it through SMTP, record it | `alerts` |
+| `notify_digest` | Worker, when the storm guard holds an email | At the end of the window, send one summary email of the held ones | `alerts` |
+| `clickhouse_check` | Scheduler | Run the rule's limited read-only query, compare, open or close an incident | `checks` |
+| `index_incident` | Worker, after an incident changes | Build the incident text, turn it into a vector, save it in Qdrant | `slow` |
 
-Lanes map to worker processes in compose (`worker-alerts`, `worker-slow`, ...), so embedding or LLM work never
-delays a warning.
+Each lane has its own worker process in compose (`worker-alerts`, `worker-slow`, ...), so embedding or LLM work
+never holds up a warning.
 
 ## Interfaces
-**Zabbix to receiver** *(builder's call, closes open question 5 by default: webhook media type)*. A Zabbix
+**Zabbix to receiver** *(builder's call; the default answer to open question 5: a webhook media type)*. A Zabbix
 webhook media type (script in `zabbix/`) POSTs JSON to `POST /webhooks/zabbix` with header
 `X-Sentinel-Token`. Fields: `event_id`, `problem_event_id` (for a recovery, the problem it closes), `event_value`
 (1 problem, 0 recovery), `trigger_id`, `severity`, `host`, `trigger_name`, `item_value`, `event_time`,
-`event_url`. The receiver deduplicates on
+`event_url`. The receiver drops repeats using the key
 `zabbix:<event_id>:<event_value>`.
 
 **Other components to receiver.** `POST /events` with `X-Sentinel-Token`, body `source`, `source_event_id`,
-`status` (problem/recovery), `severity`, `subject`, `detail`, `occurred_at`. Same validation and dedup rules.
+`status` (problem/recovery), `severity`, `subject`, `detail`, `occurred_at`. Same checks and the same repeat rule.
 
 **Responses.** 202 with the job id for a new event; 200 with the existing job id for a duplicate; 401 for a
 bad token; 422 for invalid input; 413 above the body size limit.
 
-**Worker to Teams.** POST an Adaptive Card to the Workflows webhook URL (a secret). The card shows severity,
-host or subject, trigger, value, time and a link back to Zabbix. A recovery posts a new "Resolved" card;
-one-way delivery cannot edit the earlier message.
+**Worker to email** *(builder's call on format)*. Send through the SMTP relay (`smtplib` from the standard
+library, STARTTLS when the relay offers it) to `SENTINEL_MAIL_TO`. Subject `[Sentinel] <SEVERITY> <host or
+subject>: <trigger>`; plain-text body only (no HTML) showing severity, host or subject, trigger, value,
+time in UTC and a link back to Zabbix. The `Message-ID` is fixed per incident and kind, and a "Resolved"
+email is a reply to the problem email (`In-Reply-To`, `References`), so mail clients group them.
 
-**App to model services.** Plain HTTP clients: embeddings and LLM through OpenAI-compatible endpoints, so the
-llama.cpp and vLLM choice is configuration only.
+**User to chat page** (phase 4). `sentinel web` serves `GET /` (one HTML page with a little plain
+JavaScript) and `POST /api/chat` (question in, answer out, JSON). The question is checked (length, plain
+text) before it reaches the prompt; the page shows the answer as text, never as HTML. Access and user
+identity follow open question 8.
+
+**App to model services.** Plain HTTP calls to OpenAI-compatible endpoints for embeddings and the LLM, so
+swapping llama.cpp for vLLM later is only a settings change.
 
 ## Behaviour rules
-- **Severity filter:** only events at or above `SENTINEL_MIN_SEVERITY` (default: High) create notifications;
-  all events are still stored.
-- **Storm guard** *(builder's call)*: if more than `SENTINEL_STORM_LIMIT` notifications (default 10) would go
-  out within `SENTINEL_STORM_WINDOW` (default 5 minutes), the rest are held and sent as one digest card at the
-  end of the window.
-- **Flapping** *(builder's call)*: Zabbix gives a re-fire a new event ID, so incidents also carry a
-  `trigger_key` (`zabbix:<trigger_id>`). A problem whose trigger resolved within the storm window reopens
-  that incident (`flap_count` + 1) and posts no new card; after the window it opens a new incident.
-- **Retries:** exponential backoff from 10 s, doubling to a 10 min cap, `dead` after 8 attempts. Dead jobs
+- **Severity filter:** only events at or above `SENTINEL_MIN_SEVERITY` (default: High) send an email; all events
+  are still stored.
+- **Storm guard** *(builder's call)*: if more than `SENTINEL_STORM_LIMIT` emails (default 10) would go out
+  within `SENTINEL_STORM_WINDOW` (default 5 minutes), the rest are held and sent as one summary email at the end
+  of the window. The summary is a queued `notify_digest` job, so only one goes out per window.
+- **Flapping** (a trigger that keeps firing and clearing) *(builder's call)*: Zabbix gives each new firing a
+  new event ID, so incidents also carry a `trigger_key` (`zabbix:<trigger_id>`). A problem whose trigger resolved within the storm window reopens
+  that incident (`flap_count` + 1) and sends no new email; after the window it opens a new incident.
+- **Retries:** wait 10 s, then double the wait each time up to 10 minutes; `dead` after 8 tries. Dead jobs
   are counted on `/healthz/queue`.
+- **At-least-once delivery:** SMTP has no way to drop repeats. If the worker crashes after sending an email
+  but before recording it, that one email can be sent again. A lost warning is worse than a repeat, so this
+  is accepted.
 
 ## Configuration and secrets
-- All settings from environment variables via `pydantic-settings`, prefix `SENTINEL_`; `.env.example` (generated from the settings model) lists
-  every one with a placeholder. The real `.env` is git-ignored.
-- Secrets: receiver tokens, Teams webhook URL, MariaDB and ClickHouse passwords, the Zabbix API token
-  (phase 3, read-only user), later the bot's client secret. Never logged; the logger redacts known secret fields.
-- ClickHouse uses a read-only account; MariaDB uses an app account limited to the Sentinel schema.
+- All settings come from environment variables through `pydantic-settings`, prefix `SENTINEL_`.
+  `.env.example` (generated from the settings code) lists each one with a placeholder. Git ignores the real
+  `.env`.
+- Secrets: receiver tokens, the SMTP password (if the relay needs a login), MariaDB and ClickHouse passwords,
+  the Zabbix API token (phase 3, read-only user). Never logged; the logger hides known secret fields.
+- ClickHouse uses a read-only account; MariaDB uses an app account that can only reach the Sentinel database.
 
-## Self-monitoring *(builder's call)*
-`GET /healthz` (process up, database reachable) and `GET /healthz/queue` (pending, processing, dead counts,
-oldest pending age). Zabbix polls both with HTTP agent items, so a stuck Sentinel Agent raises a Zabbix
-problem like any other system.
+## Watching Sentinel Agent itself *(builder's call)*
+`GET /healthz` (process running, database reachable) and `GET /healthz/queue` (pending, processing, dead counts,
+oldest pending age). Zabbix polls both with HTTP agent items, so a stuck Sentinel Agent shows up as a
+Zabbix problem like any other system.
 
 ## Testing
-- Unit tests for pure modules: payload parsing, dedup keys, backoff, storm guard, card rendering, rule
-  evaluation.
-- Integration tests against a MariaDB container started by the test run: enqueue, claim with
-  `SKIP LOCKED` across two workers, lock-timeout recovery, retries, dead state.
-- External services are mocked in tests: Teams, Zabbix, ClickHouse, embeddings, LLM. No test touches a real
-  system.
+- Unit tests for code with no outside calls: reading payloads, repeat keys, retry waits, storm guard, email
+  building, rule checks.
+- Integration tests against the compose MariaDB container: adding jobs, two workers taking jobs with
+  `SKIP LOCKED`, recovery after a lock times out, retries, the dead state.
+- Tests use fakes for SMTP, Zabbix, ClickHouse, embeddings and the LLM. No test touches a real system.
 - Check commands, run through uv: `uv run ruff format --check`, `uv run ruff check`, `uv run mypy src`,
-  `uv run pytest`. Tools run on their defaults: no hand-written `[tool.*]` sections
+  `uv run pytest`. Tools run on their default settings: no hand-written `[tool.*]` sections
   ([D13](../decisions/d13-uv-generated-config.md)). All must pass before any merge.
 
 ## Python and dependencies
 uv manages the Python interpreter and the project ([D13](../decisions/d13-uv-generated-config.md)): uv installs
 Python 3.14 itself (`uv python install 3.14`) and the project runs in a virtual environment `.venv` built on
 that interpreter (`uv venv --python 3.14`). The system Python 3.9 is never used: uv commands run with
-`UV_PYTHON_PREFERENCE=only-managed`, and `.python-version` pins 3.14. Configuration files
-are produced by the tool that owns them, never written by hand.
+`UV_PYTHON_PREFERENCE=only-managed`, and `.python-version` pins 3.14. Config files
+are made by the tool that owns them, never written by hand.
 
 ## Where the work runs
 All development and testing happen on the testbed 10.168.50.40 ([D14](../decisions/d14-testbed-development.md));
 the KB machine holds only the KB. The host check is done ([testbed host](../operations/testbed-host.md)); uv, Python
-3.14 and `.venv` are in place; phase 1 confirms MariaDB `SKIP LOCKED` in the first container run. External systems are mocked in
-unit and integration tests; acceptance runs against the test Zabbix (D15) and a test Teams channel. The
-embedding model is sized in phase 3 by measuring RAM use (open question 1); indexing code is built against a
-mock first.
+3.14 and `.venv` are in place; phase 1 confirms MariaDB `SKIP LOCKED` the first time the container runs. Unit and integration tests
+use fakes for outside systems; acceptance runs against the test Zabbix (D15) and the Mailpit test mailbox. The
+embedding model size is picked in phase 3 by measuring RAM use (open question 1); the indexing code is built
+against a fake first.
 
 ## Deployment
-- `compose.yaml` with profiles per phase (`core`, `checks`, `chat`) plus `zabbix-test`; named volumes for MariaDB and Qdrant
+- `compose.yaml` with profiles per phase (`core`, `checks`, `chat`) plus `zabbix-test` and `mail-test`; named volumes for MariaDB and Qdrant
   data. The app image is built from the repo's `Dockerfile` on `python:3.14-slim`.
 - Images are built on the testbed from the git checkout; no registry. A release is a tagged commit, rebuilt
   and restarted with Compose.
 - MariaDB runs as the `mariadb:12.3` compose service; the host has no MariaDB of its own.
-- Profile `zabbix-test` runs the test Zabbix (D15); it is stopped when not testing, since the same host runs
+- Profile `zabbix-test` runs the test Zabbix (D15); profile `mail-test` runs Mailpit, which catches mail
+  and shows it on `127.0.0.1:8025` (image tag *unverified*). Stop both when not testing, because the same host runs
   production.
 
 ## Left to the builder
-Library versions, internal module boundaries below the layout in [code-layout.md](code-layout.md), log
-format details, card styling, and exact rule-file syntax, within the rules above.
+Library versions, how modules split below the layout in [code-layout.md](code-layout.md), log format, email
+style, chat page look, and the exact rule-file format, as long as the rules above hold.

@@ -5,6 +5,5 @@ components: []
 
 Format: `- YYYY-MM-DD **item**: what blocked it. Unblocks when: ...`
 
-- 2026-12-15 **Phase 4 Teams bot**: needs an inbound public route to the testbed and an Azure bot
-  registration ([D11](../../decisions/d11-teams-phased-delivery.md)). Unblocks when: the network team and a
-  Teams admin provide both.
+Nothing is blocked. (The phase 4 Teams bot entry was removed on 2026-12-15: Teams was replaced by email
+and a web chat page, [D17](../../decisions/d17-email-warnings-web-chat.md).)
