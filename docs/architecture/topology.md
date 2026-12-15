@@ -1,0 +1,174 @@
+---
+components: [receiver, worker, scheduler, web, mariadb, qdrant, embeddings, llm]
+status: as built, v0.4.0 (code commit 0965c69), checked on the testbed 2026-12-16
+---
+# Topology as built
+
+The [overview](overview.md) shows the parts as ideas. This page shows what actually runs on the testbed
+10.168.50.40: every container, what talks to what, over which port, and the URLs to reach each one.
+Everything below was read from `compose.yaml`, `compose.dev.yaml`, `clickhouse/setup_test_clickhouse.sh` and
+the code, then checked on the host on 2026-12-16 (`docker ps`, `ss -ltn`, a `curl` to each health URL).
+
+All containers belong to compose project `sentinel` and share the Docker network `sentinel_default`, so
+inside it they reach each other by service name (`http://qdrant:6333`). "Host port" is what the host
+publishes; `127.0.0.1` means only the host itself (or an SSH tunnel) can reach it.
+
+## Diagram
+Arrows point from the side that opens the connection. The `Rn` labels match the relationship table below.
+
+```mermaid
+flowchart LR
+  subgraph USER["User's machine"]
+    BROWSER["Browser"]
+  end
+
+  subgraph HOST["Testbed host 10.168.50.40, Docker network sentinel_default"]
+    SSHD["sshd<br/>host :22"]
+
+    subgraph TESTSRC["Test sources, profiles zabbix-test and mail-test, stopped when not testing"]
+      ZAGENT["zabbix-agent<br/>Zabbix agent 2, 7.0<br/>:10050 internal"]
+      ZSERVER["zabbix-server<br/>Zabbix 7.0.32<br/>:10051 internal"]
+      ZWEB["zabbix-web<br/>UI and API<br/>127.0.0.1:8081 to :8080"]
+      ZDB[("zabbix-db<br/>MariaDB 12.3<br/>:3306 internal")]
+      CH[("sentinel-clickhouse-test<br/>ClickHouse 26.11, alias clickhouse<br/>127.0.0.1:8123 to :8123")]
+      MAILPIT["mailpit<br/>test mailbox<br/>127.0.0.1:8025 to :8025<br/>SMTP :1025 internal"]
+    end
+
+    subgraph CORE["Sentinel core, profile core"]
+      RECEIVER["receiver<br/>FastAPI<br/>0.0.0.0:8080 to :8080"]
+      WALERTS["worker-alerts<br/>lane alerts<br/>no port"]
+      MARIADB[("mariadb<br/>MariaDB 12.3, queue and incidents<br/>127.0.0.1:3306 to :3306")]
+    end
+
+    subgraph CHECKS["Checks and memory, profile checks"]
+      SCHED["scheduler<br/>no port"]
+      WCHECKS["worker-checks<br/>lane checks<br/>no port"]
+      WSLOW["worker-slow<br/>lane slow<br/>no port"]
+      EMB["embeddings<br/>llama.cpp, Qwen3-Embedding-4B<br/>127.0.0.1:8090 to :8080"]
+      QDRANT[("qdrant<br/>incident_context, chat_memory<br/>127.0.0.1:6333 to :6333")]
+    end
+
+    subgraph CHAT["Chat, profile chat"]
+      WEB["web<br/>chat page and /api/chat<br/>127.0.0.1:8092 to :8092"]
+      LLM["llm<br/>llama.cpp, Qwen3-4B<br/>127.0.0.1:8091 to :8080"]
+      CKPT[("sentinel-chat volume<br/>/data/checkpoints.sqlite")]
+    end
+
+    subgraph TOOLS["One-off, profile tools"]
+      APP["app<br/>migrate, index-missing<br/>no port"]
+    end
+
+    MODELS[("Model files, read-only<br/>/unified/user/cj/ai_agent/sentinel_models")]
+    RULES[("Rule files, read-only<br/>config/rules/*.yaml")]
+  end
+
+  ZSERVER -->|"R1 polls items :10050"| ZAGENT
+  ZSERVER -->|"R2 stores config and history :3306"| ZDB
+  ZWEB -->|"R3 reads and writes :3306"| ZDB
+  ZWEB -->|"R4 server status :10051"| ZSERVER
+  ZSERVER -->|"R5 POST /webhooks/zabbix :8080"| RECEIVER
+  ZSERVER -->|"R6 GET /healthz, /healthz/queue :8080"| RECEIVER
+  RECEIVER -->|"R7 inserts job, lane alerts :3306"| MARIADB
+  SCHED -->|"R8 reads rules"| RULES
+  SCHED -->|"R9 inserts check job, lane checks :3306"| MARIADB
+  WALERTS -->|"R10 claims jobs, writes incidents :3306"| MARIADB
+  WALERTS -->|"R11 sends email, SMTP :1025"| MAILPIT
+  WCHECKS -->|"R12 claims jobs, writes incidents :3306"| MARIADB
+  WCHECKS -->|"R13 read-only rule query, HTTP :8123"| CH
+  WSLOW -->|"R14 claims index jobs :3306"| MARIADB
+  WSLOW -->|"R15 trigger.get, history.get :8080"| ZWEB
+  WSLOW -->|"R16 POST /v1/embeddings :8080"| EMB
+  WSLOW -->|"R17 upserts incident :6333"| QDRANT
+  BROWSER -->|"R18 SSH tunnel :22"| SSHD
+  SSHD -->|"R19 forwards to 127.0.0.1:8092"| WEB
+  WEB -->|"R20 POST /v1/embeddings :8080"| EMB
+  WEB -->|"R21 searches incidents, reads and writes notes :6333"| QDRANT
+  WEB -->|"R22 POST /v1/chat/completions :8080"| LLM
+  WEB -->|"R23 saves conversation state, file"| CKPT
+  EMB -->|"R24 loads model, file"| MODELS
+  LLM -->|"R24 loads model, file"| MODELS
+  APP -->|"R25 migrations, enqueues index jobs :3306"| MARIADB
+  SSHD -.->|"R26 tunnel to 127.0.0.1:8025, test mail"| MAILPIT
+```
+
+## Entities
+| Entity | Kind | Image or command | Host port to container port | State on 2026-12-16 | What it does |
+|---|---|---|---|---|---|
+| Browser | user's machine | any browser | none | n/a | Opens the chat page and Mailpit through an SSH tunnel |
+| sshd | host service | OpenSSH | `0.0.0.0:22` | running | Key login and tunnels to the `127.0.0.1` ports |
+| receiver | container, profile `core` | `sentinel receiver` | `0.0.0.0:8080` to `8080` (all interfaces, reachable from the LAN) | running | Accepts webhooks and events, adds a job to the queue, returns |
+| worker-alerts | container, profile `core` | `sentinel worker --lanes alerts` | none | running | Zabbix and generic events, incidents, emails and digests; exactly one (the storm guard has no lock) |
+| mariadb | container, profiles `core`, `tools`, `checks`, `chat` | `mariadb:12.3` | `127.0.0.1:3306` to `3306` (from `compose.dev.yaml`) | running | Sentinel's own database: tables `jobs`, `incidents`, `notifications`; volume `sentinel-mariadb` |
+| scheduler | container, profile `checks` | `sentinel scheduler` | none | stopped (needs a ClickHouse) | Queues one `clickhouse_check` job per rule per slot (key `check:<id>:<slot>`) |
+| worker-checks | container, profile `checks` | `sentinel worker --lanes checks` | none | stopped (needs a ClickHouse) | Runs each rule's query, opens or resolves its incident |
+| worker-slow | container, profile `checks` | `sentinel worker --lanes slow` | none | running | `index_incident` jobs: Zabbix values, embedding, Qdrant upsert |
+| embeddings | container, profiles `checks`, `chat` | `ghcr.io/ggml-org/llama.cpp:server`, Qwen3-Embedding-4B Q4_K_M, 3 vCPU | `127.0.0.1:8090` to `8080` | running | Turns text into vectors (`/v1/embeddings`) |
+| qdrant | container, profiles `checks`, `chat` | `qdrant/qdrant:latest` | `127.0.0.1:6333` to `6333` (gRPC `6334` not published, not used) | running | Collections `incident_context` (one point per incident) and `chat_memory` (notes per user); volume `sentinel-qdrant` |
+| llm | container, profile `chat` | `ghcr.io/ggml-org/llama.cpp:server`, Qwen3-4B Q4_K_M, 4 vCPU, thinking off | `127.0.0.1:8091` to `8080` | running | Chat model (`/v1/chat/completions`), one request at a time |
+| web | container, profile `chat` | `sentinel web --host 0.0.0.0` | `127.0.0.1:8092` to `8092` | running | Chat page, `/api/chat` behind `SENTINEL_WEB_TOKEN`, the LangGraph chatbot; volume `sentinel-chat` |
+| app | container, profile `tools` | `sentinel ...` one-off (`migrate`, `index-missing`) | none | runs only when called | Schema migrations and re-queuing missed index jobs |
+| zabbix-server | container, profile `zabbix-test` | `zabbix/zabbix-server-mysql:7.0-alpine-latest` | none (`10051` inside) | stopped | Test Zabbix; fires the webhook media type |
+| zabbix-web | container, profile `zabbix-test` | `zabbix/zabbix-web-nginx-mysql:7.0-alpine-latest` | `127.0.0.1:8081` to `8080` | stopped | Test Zabbix UI and JSON-RPC API |
+| zabbix-db | container, profile `zabbix-test` | `mariadb:12.3` | none (`3306` inside) | stopped | Test Zabbix's own database, apart from Sentinel's (D15); volume `sentinel-zabbix-db` |
+| zabbix-agent | container, profile `zabbix-test` | `zabbix/zabbix-agent2:7.0-alpine-latest` | none (`10050` inside) | stopped | Monitored test host `sentinel-testbed`; `touch /tmp/sentinel_trigger` fires a problem |
+| sentinel-clickhouse-test | container from `docker run` in `clickhouse/setup_test_clickhouse.sh`, alias `clickhouse` | ClickHouse 26.11 | `127.0.0.1:8123` to `8123` | stopped | Test ClickHouse with a read-only user; volume `sentinel-clickhouse-data` |
+| mailpit | container, profile `mail-test` | `axllent/mailpit:v1.35.1` | `127.0.0.1:8025` to `8025` (SMTP `1025` inside only) | stopped | Catches every email so nothing leaves the testbed |
+| Model files | host folder, mounted read-only | `/unified/user/cj/ai_agent/sentinel_models` | none | n/a | GGUF files for `embeddings` and `llm` |
+| Rule files | repo folder, mounted read-only | `config/rules/*.yaml` | none | n/a | ClickHouse rules (`api_tps_low`, `api_tps_drop`) |
+
+## Relationships
+| # | From | To | Port and protocol | What happens |
+|---|---|---|---|---|
+| R1 | zabbix-server | zabbix-agent | `10050`, Zabbix agent protocol | The server polls the test host's items (passive checks) |
+| R2 | zabbix-server | zabbix-db | `3306`, MySQL | Stores Zabbix configuration, history and events |
+| R3 | zabbix-web | zabbix-db | `3306`, MySQL | The UI and API read and write the same database |
+| R4 | zabbix-web | zabbix-server | `10051`, Zabbix protocol | The UI asks the server for its status |
+| R5 | zabbix-server | receiver | `8080`, HTTP `POST /webhooks/zabbix` | Webhook media type sends problems and recoveries, with a bearer token |
+| R6 | zabbix-server | receiver | `8080`, HTTP `GET /healthz`, `/healthz/queue` | Zabbix watches Sentinel itself and raises a problem if it stays unhealthy 3 minutes |
+| R7 | receiver | mariadb | `3306`, MySQL | Adds one `zabbix_event` or `generic_event` job on lane `alerts`; a repeated event is dropped by its key. Other sources may `POST /events` on the same port (none connected yet) |
+| R8 | scheduler | Rule files | file, read-only mount | Reads the YAML rules (mounted, so editing them needs no rebuild) |
+| R9 | scheduler | mariadb | `3306`, MySQL | Adds one `clickhouse_check` job per rule per slot on lane `checks` |
+| R10 | worker-alerts | mariadb | `3306`, MySQL | Claims `alerts` jobs with `SKIP LOCKED`, opens or resolves incidents, queues `notify_email`, `notify_digest` and (lane `slow`) `index_incident` |
+| R11 | worker-alerts | mailpit | `1025`, SMTP, STARTTLS off | Sends problem, resolved and digest emails. Production relay not connected yet (morning report question 1) |
+| R12 | worker-checks | mariadb | `3306`, MySQL | Claims `checks` jobs, opens or resolves incidents, queues emails (lane `alerts`) and indexing (lane `slow`) |
+| R13 | worker-checks | sentinel-clickhouse-test | `8123`, HTTP (`clickhouse-connect`) | Runs the rule's query as a read-only user; limits come from the server profile |
+| R14 | worker-slow | mariadb | `3306`, MySQL | Claims `index_incident` jobs, reads the incident, marks it indexed |
+| R15 | worker-slow | zabbix-web | `8080`, HTTP `POST /api_jsonrpc.php` | `trigger.get` and `history.get` with the read-only API token (`sentinel-api-ro`), values from 30 minutes before to 5 after |
+| R16 | worker-slow | embeddings | `8080`, HTTP `POST /v1/embeddings` | Turns the incident text into a vector |
+| R17 | worker-slow | qdrant | `6333`, HTTP | Upserts the incident into `incident_context` (point id = incident id) |
+| R18 | Browser | sshd | `22`, SSH | `ssh -L 8092:127.0.0.1:8092 unified@10.168.50.40` |
+| R19 | sshd | web | `8092`, HTTP `GET /`, `/static/*`, `POST /api/chat` | The tunnel delivers the browser's requests to the chat page |
+| R20 | web | embeddings | `8080`, HTTP `POST /v1/embeddings` | Embeds the question (and a note to remember) once per turn |
+| R21 | web | qdrant | `6333`, HTTP | Searches `incident_context`; reads and writes the user's notes in `chat_memory` |
+| R22 | web | llm | `8080`, HTTP `POST /v1/chat/completions` | Sends the prompt with the found incidents and notes, gets the answer |
+| R23 | web | sentinel-chat volume | file (SQLite) | LangGraph `SqliteSaver` keeps each conversation (`user:conversation` thread) |
+| R24 | embeddings, llm | Model files | file, read-only mount | Load the GGUF model at start |
+| R25 | app | mariadb | `3306`, MySQL | `migrate` applies Alembic migrations; `index-missing` queues index jobs for unindexed incidents |
+| R26 | sshd | mailpit | `8025`, HTTP | Optional tunnel (`-L 8025:127.0.0.1:8025`) to read test emails |
+
+Not drawn: integration tests run from the host's uv environment reach `127.0.0.1:3306` and `127.0.0.1:6333`
+directly. No production system (Zabbix, ClickHouse, SMTP relay) is connected yet; see
+[blocked.md](../development/run-logs/blocked.md).
+
+## Hosting URLs
+Inside the Docker network the services use the second URL in each row; those are the settings defaults
+(`src/sentinel/settings.py`) or the values in `.env`.
+
+| Service | From the host (or through a tunnel) | Inside `sentinel_default` | Checked 2026-12-16 |
+|---|---|---|---|
+| Receiver | `http://10.168.50.40:8080` from the LAN, `http://127.0.0.1:8080` on the host. Paths: `/webhooks/zabbix`, `/events`, `/healthz`, `/healthz/queue` | `http://receiver:8080` | `/healthz` 200 from the host and from another LAN machine |
+| Chat page | `http://127.0.0.1:8092` on the host; from another machine `http://localhost:8092` after `ssh -L 8092:127.0.0.1:8092 unified@10.168.50.40`. Paths: `/`, `/api/chat`, `/healthz` | `http://web:8092` | `/healthz` 200 on the host; not reachable from the LAN, as intended |
+| Embeddings | `http://127.0.0.1:8090` (`/health`, `/v1/embeddings`) | `http://embeddings:8080` | `/health` 200 |
+| LLM | `http://127.0.0.1:8091` (`/health`, `/v1/chat/completions`) | `http://llm:8080` | `/health` 200 |
+| Qdrant | `http://127.0.0.1:6333` (`/healthz`), dashboard `http://127.0.0.1:6333/dashboard` | `http://qdrant:6333` | `/healthz` and `/dashboard/` 200 |
+| MariaDB | `127.0.0.1:3306` (MySQL protocol, not HTTP) | `mariadb:3306`, database `sentinel` | listening |
+| Test Zabbix UI and API | `http://127.0.0.1:8081`, API `http://127.0.0.1:8081/api_jsonrpc.php` | `http://zabbix-web:8080/api_jsonrpc.php` | stopped |
+| Test ClickHouse | `http://127.0.0.1:8123` | `http://clickhouse:8123` | stopped |
+| Mailpit | `http://127.0.0.1:8025`, API `http://127.0.0.1:8025/api/v1/messages` | web `http://mailpit:8025`, SMTP `mailpit:1025` | stopped |
+| SSH | `ssh unified@10.168.50.40` (port 22, key login) | n/a | listening on all interfaces |
+
+The receiver is the only Sentinel port published on all interfaces, because Zabbix on another machine will
+need to reach it. Every other port is bound to `127.0.0.1`.
+
+To start the stopped test services see [CLAUDE.md](../../CLAUDE.md) section 5; stop them again when done,
+because the host is shared.

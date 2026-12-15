@@ -5,6 +5,11 @@ Written by hand until the generator hook exists
 this file from git history. Code commits are in the code repo on the testbed (`sentinel_agent_codebase/`);
 KB commits are in this repo. Times are UTC+8; the testbed's clock is on America/New_York. Newest first.
 
+## 2026-12-16
+| Time | Change | Commits |
+|---|---|---|
+| 07:50 | KB: new [topology.md](docs/architecture/topology.md), the as-built topology: diagram of every container and connection with ports, entity and relationship tables, hosting URLs checked on the host | KB this commit |
+
 ## 2026-12-15
 | Time | Change | Commits |
 |---|---|---|

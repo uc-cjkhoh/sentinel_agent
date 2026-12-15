@@ -87,5 +87,7 @@ The reasons for each choice are in [../decisions/README.md](../decisions/README.
 - The LLM runs on our own host, so incident data never goes to an outside service.
 
 ## Where it runs
+Every container, port and URL as built: [topology.md](topology.md).
+
 Host 10.168.50.40, which is also the development and test machine ([D14](../decisions/d14-testbed-development.md)):
 No GPU, 8 vCPU, 15 GiB RAM, Docker and Compose installed ([testbed host](../operations/testbed-host.md)).

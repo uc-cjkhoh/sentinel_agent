@@ -21,6 +21,7 @@ Decisions D18-D22 were made by the builder and wait for confirmation. The design
 |---|---|
 | [CLAUDE.md](CLAUDE.md) | Working rules, commands, folder map, where things live |
 | [docs/architecture/overview.md](docs/architecture/overview.md) | The parts and how data moves between them |
+| [docs/architecture/topology.md](docs/architecture/topology.md) | What runs on the testbed: containers, connections, ports, URLs |
 | [docs/architecture/design.md](docs/architecture/design.md) | Full design and the build phases |
 | [docs/concepts/index.md](docs/concepts/index.md) | The two features: metrics monitoring and the AI chatbot |
 | [docs/decisions/README.md](docs/decisions/README.md) | Technology decisions D1..D22 and open questions |

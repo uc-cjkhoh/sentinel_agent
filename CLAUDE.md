@@ -123,6 +123,7 @@ sentinel_agent_kb/
     ├── architecture/
     │   ├── index.md
     │   ├── overview.md       components and relationship diagram
+    │   ├── topology.md       as built: containers, connections, ports, URLs
     │   ├── design.md         full design, phases
     │   └── code-layout.md    files to create in the code repo
     ├── concepts/
@@ -153,6 +154,7 @@ sentinel_agent_kb/
 | Task | Code path | Doc |
 |---|---|---|
 | Overall flow, what each part does | `src/sentinel/worker/registry.py` | [architecture/overview.md](docs/architecture/overview.md) |
+| Containers, ports, URLs, who connects to whom | `compose.yaml`, `compose.dev.yaml` | [architecture/topology.md](docs/architecture/topology.md) |
 | Goals, phases, interfaces, behaviour rules | `handlers/incident_flow.py`, `handlers/notify_email.py` | [architecture/design.md](docs/architecture/design.md) |
 | Which file to create where | n/a | [architecture/code-layout.md](docs/architecture/code-layout.md) |
 | MariaDB tables | `src/sentinel/db/tables.py` | [reference/database-schema.md](docs/reference/database-schema.md) |
