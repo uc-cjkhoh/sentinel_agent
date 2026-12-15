@@ -1,10 +1,10 @@
 ---
 components: []
-status: phases 1-2 built; phases 3-4 planned
+status: phases 1-3 built; phase 4 planned
 ---
 # Design
 
-**Phases 1-2 built (receiver, worker, emails); phases 3-4 planned.** The reference for whoever builds Sentinel Agent. Big picture:
+**Phases 1-3 built (receiver, worker, emails, ClickHouse checks, incident memory); phase 4 planned.** The reference for whoever builds Sentinel Agent. Big picture:
 [overview.md](overview.md). Files to create: [code-layout.md](code-layout.md). Tables:
 [../reference/database-schema.md](../reference/database-schema.md). Items marked *(builder's call)* were
 chosen while designing and can be changed without asking. Everything else was decided by the user or comes
@@ -80,7 +80,7 @@ the chat page is built.
 | Web | `sentinel web` | 4 | Serves the chat page and its chat endpoint, and passes each question to the chatbot. Separate from the receiver. |
 | MariaDB | compose service | 1 | Queue, incidents, notifications. |
 | Qdrant | compose service | 3 | `incident_context` and `chat_memory` collections. |
-| Embeddings | compose service | 3 | Serves Qwen3-Embedding-4B over HTTP *(builder's call: its own container, so the Python 3.14 app never loads model libraries; llama.cpp server in embedding mode, since the testbed has no GPU)*. |
+| Embeddings | compose service | 3 | Serves Qwen3-Embedding-4B (Q4_K_M, [D18](../decisions/d18-embedding-model-size.md)) over HTTP *(builder's call: its own container, so the Python 3.14 app never loads model libraries; llama.cpp server in embedding mode, since the testbed has no GPU)*. |
 | LLM runtime | compose service | 4 | llama.cpp server with an OpenAI-compatible API ([D6](../decisions/d6-llm-runtime.md)). |
 
 ## Job types and lanes
@@ -152,6 +152,14 @@ swapping llama.cpp for vLLM later is only a settings change.
 - **Recovery with no incident** (Sentinel was down, the problem was filtered out, or the problem job is still
   waiting for a retry): a resolved placeholder incident is recorded (`detail.recovery_only = true`) and no email
   is sent. If the problem job runs later, it is a repeat and does nothing.
+- **ClickHouse checks:** one `clickhouse_check` job per rule and slot (`check:<rule id>:<epoch // interval_s>`);
+  query limits are in the read-only user's server profile, the app accepts exactly one numeric value, and no
+  value changes nothing. Details: [metrics-monitoring.md](../concepts/metrics-monitoring.md#clickhouse-rules).
+- **Incident memory:** every incident change queues `index_incident` on lane `slow`. Details:
+  [ai-chatbot.md](../concepts/ai-chatbot.md#incident-memory-built).
+- **Known limits from the phase 3 review** *(not fixed)*: a renamed or deleted ClickHouse rule leaves the
+  incident it opened open for ever; with more than one `slow` worker, two index jobs for one incident can land
+  out of order (run exactly one `worker-slow`).
 - **One `alerts` worker** *(builder's call)*: the storm count and a flap reopen are read-then-write without a
   lock, so compose runs exactly one `worker-alerts`. Scaling it out needs a lock first.
 - **Retries:** wait 10 s, then double the wait each time up to 10 minutes; `dead` after 8 tries. A try is

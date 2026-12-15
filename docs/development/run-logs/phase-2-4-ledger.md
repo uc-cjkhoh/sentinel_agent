@@ -43,7 +43,7 @@ Times are the KB machine's clock. Evidence is pasted under each step.
   `{EVENT.ID}` = problem id (17), `{EVENT.RECOVERY.ID}` = recovery id (27), as assumed. Fixtures replaced by the
   captured payloads (events 28/29). Live Review Focus 1: a recovery for problem 17 that Sentinel never saw ->
   job `done`, no incident, no email.
-- **2.8 sign-off (in progress)**. Step 0: Mailpit up, SMTP -> `mailpit:1025`, baseline `dead` = 0; Mailpit API
+- **2.8 sign-off (done)**. Step 0: Mailpit up, SMTP -> `mailpit:1025`, baseline `dead` = 0; Mailpit API
   `/api/v1/messages` works. Backlogged emails (incident 2, attempts 5-6 with SMTP unset) delivered once made due.
   Step 1: incident 3 problem email 09:00:11 and resolved email 09:00:40 UTC, resolved has
   `In-Reply-To: <sentinel-incident-3-problem@sentinel.test>`. Step 2: two more fire/clear cycles within the
@@ -51,9 +51,39 @@ Times are the KB machine's clock. Evidence is pasted under each step.
   `/healthz/queue` dead 0 = baseline; receiver stopped 09:03:06, Zabbix problem "Sentinel receiver not healthy
   for 3 minutes" open after 160 s; receiver started again.
 
-## In flight
+- **2.8 finished.** Step 3: worker stopped, problem fired, event job queued after 20 s; worker started, incident
+  5 problem email once (09:08:14), resolved once (09:08:41). Live storm via `/events`: 12 High events -> 6 sent
+  (10 in the window with the 4 before), 6 held, one digest job at the slot end 09:10:00, digest email "6
+  warnings held during an alert storm" once; dead 0. Step 5: test stacks stopped. Step 6 blocked (question 9).
+- **Phase 2 cold review** (subagent): 10 findings. Fixed: key overflow (500 / dead job), recovery before problem
+  (incident open forever), long Zabbix values lost, nested JSON 500, empty token, stranded held emails, bad
+  `min_severity`. Recorded as constraint: races with more than one alerts worker. Checked: no Unix-time macro
+  in Zabbix 7.0, so `tz_offset` stays (morning question).
+- **Test Zabbix DB corrected to MariaDB 12.3** (`844ea55`), upgraded in place so event ids continue.
+- **Phase 2 merged** `4f855c6`, tag `v0.2.0`, 140 tests on the merged result; containers rebuilt from `main`.
+  KB `2f9ea1e`.
+- **3.1 Test ClickHouse** `96f5a0f`. ClickHouse 26.11.20.21; second run "no changes"; `sentinel_ro` select ok,
+  insert/DDL refused (ACCESS_DENIED), `readonly` = 1, `default` refused from outside.
+- **3.2 Rules** `bef309f`.
+- **3.3 Checks** `a41b5fd`. Deviation: query limits moved into the server profile (`readonly` 1 users cannot set
+  `max_execution_time`/`max_result_rows` per query; clickhouse-connect reads ~2000 settings rows on connect, so
+  the profile allows 10000 rows and the app accepts exactly one). NaN counts as no value. Live: breach email in
+  27 s (incident 18), resolved after seeding normal, threaded.
+- **3.5 Indexing code** `392f6a5`; read-only Zabbix API user and token (read ok, `host.update` refused).
+- **Compose fix:** `mariadb` now in every app profile (`checks` alone failed validation).
 
-## Queue
-- Phase 2: tasks 2.1-2.8
-- Phase 3: tasks 3.1-3.6
-- Phase 4: tasks 4.0-4.4
+- **3.4 Embedding model** measured (second run, ctx 4096, process RSS): 0.6B 1.15 GiB 1.7 s, 4B Q4_K_M 4.65 GiB
+  7.1 s, 4B Q8_0 4.70 GiB 11.6 s; all rank TPS first. Chosen 4B Q4_K_M (D18, provisional).
+- **3.5 live:** 17 incidents indexed in 49 s; "api tps low" -> incident 18 (0.745, next 0.379). History window fixed
+  to the incident (`f7b87eb`, `03dce34`: first `--all` edit had silently not applied).
+- **Phase 3 cold review:** 8 findings. Fixed (`6368a65`): embedding timeout and text cap (8000 chars = 67 s vs
+  10 s timeout), stale `indexed_at`, `clickhouse:` key prefix, malformed Zabbix reply, script set -e and quotes,
+  Zabbix API role (3 read methods only; acknowledge and script.execute refused, seen). Recorded: renamed rule
+  leaves incident open; one slow worker.
+- **Phase 3 merged** `e0078cb`, tag `v0.3.0`, 189 tests on the merge. Test ClickHouse, test Zabbix, Mailpit stopped.
+- **4.0 chat model, first look:** Qwen3-8B 1 tok/s (contended run: embedding request and 10 threads on 8 vCPU,
+  not a fair number); Qwen3-4B Q4_K_M 10.2 tok/s, 558-token prompt 64 tok/s, 16.9 s, RSS 5.24 GiB; Qwen3-1.7B Q8_0
+  14.9 tok/s, 11.1 s, 2.71 GiB. Next: fair 8B rerun and the deployed CPU split.
+
+## In flight
+- Phase 4.

@@ -1,12 +1,12 @@
 ---
 components: []
-status: receiver, queue, worker and email warnings built (phases 1-2); the rest planned
+status: phases 1-3 built (warnings, ClickHouse checks, incident memory); chatbot planned
 ---
 # Architecture overview
 
 Based on [the proposal](../reference/proposal.md). Built so far: the receiver, the message queue (MariaDB jobs
-table), the worker, and warning emails for Zabbix and generic events. ClickHouse checks, Qdrant, embeddings and
-the chatbot are planned.
+table), the worker, warning emails for Zabbix and generic events, ClickHouse threshold checks, the embedding
+service and incident memory in Qdrant. The chatbot (phase 4) is planned.
 The reasons for each choice are in [../decisions/README.md](../decisions/README.md).
 
 ## Components
@@ -67,10 +67,10 @@ The reasons for each choice are in [../decisions/README.md](../decisions/README.
 | Other components | send requests to | Receiver | |
 | Receiver | enqueues messages on | Message queue | One row per message in a MariaDB jobs table, duplicates dropped by source key ([D10](../decisions/d10-mariadb-queue.md)) |
 | Worker | claims and completes jobs in | Message queue | `SELECT ... FOR UPDATE SKIP LOCKED`; retries with growing waits, `dead` after 8 tries ([D10](../decisions/d10-mariadb-queue.md)) |
-| Worker | reads metrics from | Zabbix | |
-| Worker | reads data from | ClickHouse | Access method open |
+| Worker | reads metrics from | Zabbix | Read-only API token, item values around each incident (phase 3) |
+| Worker | reads data from | ClickHouse | `clickhouse-connect` as a read-only user, limits in its server profile; tested on the test ClickHouse (production: open question 4) |
 | Worker | reads / writes | MariaDB | Uses beyond the queue still open (open question 3) |
-| Worker | writes incident context (embedded) to | Qdrant | Phase 3 stores incident records only; runbooks later |
+| Worker | writes incident context (embedded) to | Qdrant | Built: collection `incident_context`, one point per incident; runbooks later |
 | Worker | warns | User | Email through SMTP ([D17](../decisions/d17-email-warnings-web-chat.md)); built, tested with Mailpit; company relay open (question 9) |
 | User | asks | Chatbot | Chat page, phase 4 ([D17](../decisions/d17-email-warnings-web-chat.md)); access open (open question 8) |
 | Chatbot | retrieves context from | Qdrant | |

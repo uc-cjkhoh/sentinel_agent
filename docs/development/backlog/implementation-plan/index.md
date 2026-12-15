@@ -27,7 +27,7 @@ and decisions [D1-D17](../../../decisions/README.md).
 | 0. Access and repository | [phase-0-access-and-repo.md](phase-0-access-and-repo.md) | done 2026-12-15, except the user's password change (Task 0.1 Step 4) |
 | 1. Foundations | [phase-1-foundations.md](phase-1-foundations.md) | done; merged into `main`, tag `v0.1.0` |
 | 2. Zabbix to email | [phase-2-zabbix-to-email.md](phase-2-zabbix-to-email.md) | done; merged into `main`, tag `v0.2.0`; only the real-relay check is left (open question 9) |
-| 3. ClickHouse checks and incident memory | [phase-3-checks-and-memory.md](phase-3-checks-and-memory.md) | task level; detailed at phase start |
+| 3. ClickHouse checks and incident memory | [phase-3-checks-and-memory.md](phase-3-checks-and-memory.md) | done; merged into `main`, tag `v0.3.0`; production ClickHouse waits on open question 4 |
 | 4. Chatbot | [phase-4-chatbot.md](phase-4-chatbot.md) | task level; chat page waits on open question 8 |
 
 Phases 3 and 4 depend on decisions made by measurement or by the user (open questions 1, 2, 6, 7, 8), so their

@@ -4,7 +4,8 @@ components: []
 # Decisions
 
 Each decision has its own file. D1 to D8 come from the [proposal](../reference/proposal.md); D9 to D17 were
-decided by the user later. A superseded decision keeps its file, marked at the top. The proposal rarely
+decided by the user later; D18 onwards were builder's calls in the unattended run and wait for the user's
+confirmation. A superseded decision keeps its file, marked at the top. The proposal rarely
 gives reasons, so those files say "not stated" instead of guessing.
 
 | ID | Decision | File |
@@ -26,13 +27,12 @@ gives reasons, so those files say "not stated" instead of guessing.
 | D15 | Dockerised Zabbix on the testbed for phase 2 | [d15-dockerised-test-zabbix.md](d15-dockerised-test-zabbix.md) |
 | D16 | Test ClickHouse in the `clickhouse-testenv` image for phase 3 | [d16-clickhouse-testenv.md](d16-clickhouse-testenv.md) |
 | D17 | Warnings by email; chatbot on a small web page | [d17-email-warnings-web-chat.md](d17-email-warnings-web-chat.md) |
+| D18 | Qwen3-Embedding-4B at Q4_K_M in llama.cpp (provisional, builder's call) | [d18-embedding-model-size.md](d18-embedding-model-size.md) |
 
 ## Open questions
 Things the proposal leaves open. Each becomes a decision file once answered.
 
-1. **Model size:** the testbed has no GPU and 15 GiB RAM ([testbed host](../operations/testbed-host.md)).
-    Do a compressed Qwen3-Embedding-4B and a chat model both fit next to the other services, or do we need a
-    smaller embedding model? Decided in phase 3 by measuring.
+1. ~~**Model size**~~: measured in phase 3; answered by [D18](d18-embedding-model-size.md) (provisional).
 2. **Chat model:** which LLM explains warnings? Only the embedding model is named.
 3. **MariaDB's other uses:** it holds the queue ([D10](d10-mariadb-queue.md)); does it also hold alert
     history, warning records, or the LangGraph checkpoints?
