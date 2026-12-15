@@ -4,7 +4,7 @@ status: phases 0-1 built; phases 2-4 planned
 ---
 # Code layout
 
-**Phases 0-1 are built**; their files are in `CLAUDE.md` section 6. This file lists only the files still to
+**Phases 0-1 are built**; their files are in the code repo's `README.md` (summary in `CLAUDE.md` section 6). This file lists only the files still to
 create in the code repository `sentinel_agent_codebase/` on the testbed 10.168.50.40
 ([D14](../decisions/d14-testbed-development.md)), with the phase that creates each. When a phase is built, its
 rows move to `CLAUDE.md` section 6. Design rules: [design.md](design.md).
