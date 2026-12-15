@@ -133,8 +133,9 @@ swapping llama.cpp for vLLM later is only a settings change.
 - **Flapping** (a trigger that keeps firing and clearing) *(builder's call)*: Zabbix gives each new firing a
   new event ID, so incidents also carry a `trigger_key` (`zabbix:<trigger_id>`). A problem whose trigger resolved within the storm window reopens
   that incident (`flap_count` + 1) and sends no new email; after the window it opens a new incident.
-- **Retries:** wait 10 s, then double the wait each time up to 10 minutes; `dead` after 8 tries. Dead jobs
-  are counted on `/healthz/queue`.
+- **Retries:** wait 10 s, then double the wait each time up to 10 minutes; `dead` after 8 tries. A try is
+  counted when a worker takes the job, so a job whose worker keeps dying also ends `dead`. Dead jobs are
+  counted on `/healthz/queue`.
 - **At-least-once delivery:** SMTP has no way to drop repeats. If the worker crashes after sending an email
   but before recording it, that one email can be sent again. A lost warning is worse than a repeat, so this
   is accepted.
@@ -172,7 +173,7 @@ are made by the tool that owns them, never written by hand.
 ## Where the work runs
 All development and testing happen on the testbed 10.168.50.40 ([D14](../decisions/d14-testbed-development.md));
 the KB machine holds only the KB. The host check is done ([testbed host](../operations/testbed-host.md)); uv, Python
-3.14 and `.venv` are in place; phase 1 confirms MariaDB `SKIP LOCKED` the first time the container runs. Unit and integration tests
+3.14 and `.venv` are in place; MariaDB `SKIP LOCKED` is confirmed (phase 1). Unit and integration tests
 use fakes for outside systems; acceptance runs against the test Zabbix (D15) and the Mailpit test mailbox. The
 embedding model size is picked in phase 3 by measuring RAM use (open question 1); the indexing code is built
 against a fake first.

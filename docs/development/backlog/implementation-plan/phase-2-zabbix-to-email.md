@@ -157,8 +157,8 @@ No new dependency: `email` and `smtplib` are in the standard library.
   `test_digest_sends_once_and_marks_sent`, `test_digest_rerun_does_not_resend`,
   `test_send_email_uses_starttls_and_login`, `test_send_email_not_configured_raises`,
   `test_smtp_error_raises_for_retry`, `test_smtp_timeout_raises`,
-  `test_smtp_down_ends_dead_after_8_attempts` (Review Focus 2: drive `fail()` through 8 attempts with a
-  mailer that always raises `MailError`; status `dead`; `stats().dead == 1`).
+  `test_smtp_down_ends_dead_after_8_attempts` (Review Focus 2: claim and `fail()` 8 times, making the job
+  due again between tries, with a mailer that always raises `MailError`; status `dead`; `stats().dead == 1`).
 - [ ] **Steps 2-4:** fail, implement, pass. **Step 5:** commit `feat: email notifications with storm guard`.
   (KB, Task 2.8: record at-least-once delivery and the digest job in the design and schema docs.)
 
@@ -170,9 +170,11 @@ No new dependency: `email` and `smtplib` are in the standard library.
 
 **Interfaces (provides):** `Handler = Callable[[HandlerContext, dict], None]`; `HANDLERS: dict[str, Handler]` mapping `zabbix_event`, `generic_event`,
 `notify_email`, `notify_digest`; `def run_once(engine, lanes: list[str], settings, client, mailer) -> bool` (claims and runs at most
-one job; `complete` on success, `fail` on exception with the error text; returns whether a job ran);
+one job; `complete(conn, id, attempt=job.attempts)` on success, `fail(conn, id, error, attempt=job.attempts, ...)`
+on exception with the error text; on `JobNotHeld` (its lock expired and another run took the job) log and
+drop the result; commit after either; returns whether a job ran);
 `def run(engine, lanes, settings, stop: threading.Event) -> None` (loop: `run_once`, sleep 1 s when idle,
-`reap_expired` every 30 s, `purge` daily; exits cleanly on SIGTERM).
+`reap_expired(conn, max_attempts)` every 30 s, `purge` daily; exits cleanly on SIGTERM).
 
 - [ ] **Step 1: failing tests:** `test_problem_event_reaches_inbox_once` (POST fixture through `TestClient`,
   call `run_once` until False, the fake mailer saw exactly one email), `test_unknown_job_type_fails_job`,

@@ -19,18 +19,23 @@ components: []
 2. **Drop repeats:** a unique key on `dedup_key` (for Zabbix, the event ID) means a webhook sent twice does
    nothing the second time.
 3. **Take:** a worker locks the next due `pending` row with `SELECT ... FOR UPDATE SKIP LOCKED`, sets
-   `status = processing` and `locked_until = now + timeout`, and commits before doing the work, so a slow
-   LLM call does not hold a lock.
-4. **Recover:** rows still in `processing` after `locked_until` go back to `pending`.
-5. **Retry:** a failure adds one to `attempts` and moves `available_at` later (the wait doubles each time).
-   After 8 tries the row becomes `dead` and is kept so someone can look at it.
-6. **Separate lanes:** alert work and embedding or LLM work use different lanes and workers, so a slow model
+   `status = processing`, adds one to `attempts` (the try is counted here) and sets
+   `locked_until = now + timeout`, then commits before doing the work, so a slow LLM call does not hold a lock.
+   The attempt number is the worker's token: marking the job done or failed only works while the job is
+   still `processing` with that attempt, so a worker whose lock ran out cannot finish a job someone else took.
+4. **Recover:** rows still in `processing` after `locked_until` go back to `pending`, or to `dead` if they
+   have used all their tries. A job whose worker keeps dying therefore stops after 8 tries too.
+5. **Retry:** a failure moves `available_at` later (the wait doubles each time). After 8 tries the row
+   becomes `dead` and is kept so someone can look at it.
+6. **Isolation:** every session runs at READ COMMITTED and in UTC, so a repeated `dedup_key` racing another
+   commit finds the existing row instead of failing.
+7. **Separate lanes:** alert work and embedding or LLM work use different lanes and workers, so a slow model
    cannot hold up new warnings.
 
 ## What follows
 - Running a job twice must be safe: a crash between doing the work and marking it done makes it run again.
 - Finished and dead rows are deleted after a while (14 and 90 days) so the table does not keep growing.
-- *Unverified:* that the installed MariaDB supports `SKIP LOCKED` (we believe it has since 10.6). Phase 1
-  checks it the first time the `mariadb:12.3` container runs.
+- `SKIP LOCKED` works on the `mariadb:12.3` container (12.3.4): proved by the phase 1 test
+  `test_two_connections_claim_different_jobs`.
 - Look again if the load stays at hundreds of messages per second, or several readers need the same events.
   The backup choice is Redis Streams with consumer groups. Kafka is too big for one host.

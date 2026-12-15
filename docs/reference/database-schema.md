@@ -1,10 +1,10 @@
 ---
 components: []
-status: proposed, not built
+status: built (phase 1)
 ---
 # Database schema (MariaDB)
 
-**Planned, not built.** Created by migration `0001_queue_incidents` ([../architecture/code-layout.md](../architecture/code-layout.md)).
+**Built in phase 1.** Created by migration `0001_queue_incidents` ([../architecture/code-layout.md](../architecture/code-layout.md)).
 Queue behaviour: [../decisions/d10-mariadb-queue.md](../decisions/d10-mariadb-queue.md).
 
 ## `jobs`
@@ -16,7 +16,7 @@ Queue behaviour: [../decisions/d10-mariadb-queue.md](../decisions/d10-mariadb-qu
 | `dedup_key` | VARCHAR(255) UNIQUE NULL | e.g. `zabbix:<event_id>:<event_value>`; NULL for internal jobs |
 | `payload` | JSON | Checked input; never secrets |
 | `status` | ENUM(`pending`,`processing`,`done`,`dead`) | |
-| `attempts` | INT | Goes up by one on each failure |
+| `attempts` | INT | Goes up by one each time a worker takes the job; also the worker's token for finishing it |
 | `available_at` | DATETIME(6) | No worker takes it before this time (retry wait) |
 | `locked_until` | DATETIME(6) NULL | Set when a worker takes it; past this time the row goes back to `pending` |
 | `last_error` | TEXT NULL | Short error text, secrets hidden |

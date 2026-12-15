@@ -1,30 +1,17 @@
 ---
 components: []
-status: proposed, not built
+status: phases 0-1 built; phases 2-4 planned
 ---
 # Code layout
 
-**Planned, not built.** Folders and files to create in the code repository
-`sentinel_agent_codebase/` on the testbed 10.168.50.40 ([D14](../decisions/d14-testbed-development.md)), with the phase that creates each. Once a phase is
-built, the real tree moves to `CLAUDE.md` section 6 and this file gets shorter. Design rules:
-[design.md](design.md).
+**Phases 0-1 are built**; their files are in `CLAUDE.md` section 6. This file lists only the files still to
+create in the code repository `sentinel_agent_codebase/` on the testbed 10.168.50.40
+([D14](../decisions/d14-testbed-development.md)), with the phase that creates each. When a phase is built, its
+rows move to `CLAUDE.md` section 6. Design rules: [design.md](design.md).
 
 ## Repository root
 | Path | Phase | Purpose |
 |---|---|---|
-| `pyproject.toml` | 1 | **Generated** by `uv init --package --python 3.14`; dependencies only ever changed with `uv add` / `uv remove` ([D13](../decisions/d13-uv-generated-config.md)) |
-| `.venv/` | 1 | **Created** by `uv venv --python 3.14` with uv-managed CPython 3.14.11 (done); git-ignored |
-| `.python-version` | 1 | **Generated** by `uv init` / `uv python pin 3.14` |
-| `uv.lock` | 1 | **Generated** by `uv add` / `uv lock`; never edited |
-| `README.md` | 1 | **Generated** by `uv init`, then filled with a link to the KB and quick-start commands |
-| `.gitignore` | 1 | From `uv init` if it makes one (*unverified*), otherwise written; must list `.env` |
-| `.env.example` | 1 | **Generated** by `uv run sentinel settings --example`, from the settings code |
-| `Dockerfile` | 1 | One app image following uv's Docker guide: uv binary copied from `ghcr.io/astral-sh/uv:<pinned>`, `uv sync --frozen --no-install-project` then `uv sync --locked` |
-| `compose.yaml` | 1 | Services and profiles `core`, `checks`, `chat`; profiles `zabbix-test` and `mail-test` (Mailpit) added in phase 2 |
-| `compose.dev.yaml` | 1 | Dev-only changes: ports on localhost only, source folder mounted |
-| `.dockerignore` | 1 | Keeps `.venv`, `.env` and caches out of the image |
-| `alembic.ini`, `migrations/env.py`, `migrations/script.py.mako` | 1 | **Generated** by `uv run alembic init migrations`; `env.py` then edited to read the database URL from settings and use `sentinel.db.tables` |
-| `migrations/versions/0001_queue_incidents.py` | 1 | `jobs`, `incidents`, `notifications` tables |
 | `zabbix/sentinel_webhook.js` | 2 | Zabbix webhook media type script |
 | `zabbix/media_type_sentinel.yaml` | 2 | Exported media type, for importing into another Zabbix |
 | `zabbix/setup_test_zabbix.py` | 2 | Through the Zabbix API: imports the media type, creates the test user, the action, an item you can trigger by hand, and the health checks on Sentinel Agent (D15) |
@@ -34,14 +21,7 @@ built, the real tree moves to `CLAUDE.md` section 6 and this file gets shorter. 
 ## Package `src/sentinel/`
 | Path | Phase | Purpose |
 |---|---|---|
-| `__init__.py` | 1 | Version |
-| `cli.py` | 1 | Subcommands: `receiver`, `worker`, `scheduler`, `migrate`, `web`, `settings --example` |
-| `settings.py` | 1 | `pydantic-settings` model for all `SENTINEL_*` variables |
-| `log.py` | 1 | JSON logging that hides secrets |
-| `db/engine.py` | 1 | SQLAlchemy engine and session helpers |
-| `db/tables.py` | 1 | Table definitions (SQLAlchemy Core) |
-| `queue/repository.py` | 1 | `enqueue`, `claim`, `complete`, `fail`, `reap_expired`, `stats` |
-| `queue/backoff.py` | 1 | Retry-wait function (no outside calls) |
+| `cli.py` | 2-4 | Built in phase 1 with `settings --example`, `migrate`; adds `receiver`, `worker` (2), `scheduler` (3), `web` (4) |
 | `receiver/app.py` | 2 | Builds the FastAPI app; body size limit |
 | `receiver/auth.py` | 2 | Token check per source (timing-safe compare) |
 | `receiver/schemas.py` | 2 | Pydantic models for the Zabbix and generic event formats |
@@ -76,9 +56,6 @@ built, the real tree moves to `CLAUDE.md` section 6 and this file gets shorter. 
 ## Tests `tests/`
 | Path | Phase | Covers |
 |---|---|---|
-| `conftest.py` | 1 | Test settings, test database fixture |
-| `unit/test_backoff.py` | 1 | Retry delays and cap |
-| `integration/test_queue.py` | 1 | Add job, two workers taking jobs, lock timeout, retry, dead |
 | `fixtures/zabbix_problem.json`, `zabbix_recovery.json` | 2 | Sample payloads |
 | `unit/test_schemas.py` | 2 | Payload checks and repeat keys |
 | `unit/test_storm_guard.py` | 2 | Storm and flapping rules |

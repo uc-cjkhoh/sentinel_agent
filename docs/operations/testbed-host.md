@@ -25,8 +25,9 @@ Login details are kept outside the KB; never write them here.
 | Python | System 3.9.25, never used by the project. CPython 3.14.11 managed by uv, in `~/.local/share/uv/python/` |
 | Project venv | `/unified/user/cj/ai_agent/sentinel_agent_codebase/.venv`, Python 3.14.11, created with `uv venv --python 3.14` |
 | git | Installed |
-| MariaDB, Zabbix, ClickHouse services | None running; only SSH (22) is listening |
-| Existing images | `clickhouse-testenv:almalinux9-systemd` (AlmaLinux 9 + systemd + SSH, no ClickHouse inside; used by [D16](../decisions/d16-clickhouse-testenv.md)), no containers |
+| MariaDB | Compose service `sentinel-mariadb-1` (`mariadb:12.3`, 12.3.4), on `127.0.0.1:3306` only, volume `sentinel_sentinel-mariadb`; REPEATABLE-READ by default, the app sets READ COMMITTED |
+| Zabbix, ClickHouse services | None running |
+| Existing images | `clickhouse-testenv:almalinux9-systemd` (AlmaLinux 9 + systemd + SSH, no ClickHouse inside; used by [D16](../decisions/d16-clickhouse-testenv.md)), `mariadb:12.3`, `sentinel-app` (built from the repo) |
 | Account | `unified` has sudo (group `wheel`) |
 | Clock | Time zone America/New_York (EST, UTC-5), synchronised; git and log times there are EST |
 | Code folder | `/unified/user/cj/ai_agent/sentinel_agent_codebase/`, uv package `sentinel`, local git repo on branch `main` (phase 0, 2026-12-15) |
@@ -47,4 +48,4 @@ and port are known (open question 9).
 - No GPU: the LLM runtime is llama.cpp ([D6](../decisions/d6-llm-runtime.md)).
 - 15 GiB RAM is shared by MariaDB, Qdrant, the test Zabbix stack, the embedding model and, in phase 4, the
   chat model. The models must fit in what is left (open question 1).
-- *Unverified:* `SKIP LOCKED` on MariaDB 12.3; checked the first time the container runs (phase 1).
+- `SKIP LOCKED` works on MariaDB 12.3.4 (phase 1 test `test_two_connections_claim_different_jobs`).
