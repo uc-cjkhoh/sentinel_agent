@@ -1,5 +1,5 @@
 ---
-components: [receiver, worker, scheduler, web, mariadb, qdrant, embeddings, llm]
+components: [compose.yaml, compose.dev.yaml, clickhouse/setup_test_clickhouse.sh, zabbix/setup_test_zabbix.py, src/sentinel/settings.py, src/sentinel/worker/registry.py]
 status: as built, v0.4.0 (code commit 0965c69), checked on the testbed 2026-12-16
 ---
 # Topology as built
@@ -14,7 +14,8 @@ inside it they reach each other by service name (`http://qdrant:6333`). "Host po
 publishes; `127.0.0.1` means only the host itself (or an SSH tunnel) can reach it.
 
 ## Diagram
-Arrows point from the side that opens the connection. The `Rn` labels match the relationship table below.
+Arrows point from the side that opens the connection; dotted arrows are optional or storage only. The
+diagram is Mermaid: it draws in GitHub and IDE previews, and reads as text elsewhere. The `Rn` labels match the relationship table below.
 
 ```mermaid
 flowchart LR
@@ -60,6 +61,10 @@ flowchart LR
 
     MODELS[("Model files, read-only<br/>/unified/user/cj/ai_agent/sentinel_models")]
     RULES[("Rule files, read-only<br/>config/rules/*.yaml")]
+    VMDB[("volume sentinel-mariadb")]
+    VQD[("volume sentinel-qdrant")]
+    VZDB[("volume sentinel-zabbix-db")]
+    VCH[("volume sentinel-clickhouse-data")]
   end
 
   ZSERVER -->|"R1 polls items :10050"| ZAGENT
@@ -70,6 +75,7 @@ flowchart LR
   ZSERVER -->|"R6 GET /healthz, /healthz/queue :8080"| RECEIVER
   RECEIVER -->|"R7 inserts job, lane alerts :3306"| MARIADB
   SCHED -->|"R8 reads rules"| RULES
+  WCHECKS -->|"R8 reads rules"| RULES
   SCHED -->|"R9 inserts check job, lane checks :3306"| MARIADB
   WALERTS -->|"R10 claims jobs, writes incidents :3306"| MARIADB
   WALERTS -->|"R11 sends email, SMTP :1025"| MAILPIT
@@ -88,7 +94,11 @@ flowchart LR
   EMB -->|"R24 loads model, file"| MODELS
   LLM -->|"R24 loads model, file"| MODELS
   APP -->|"R25 migrations, enqueues index jobs :3306"| MARIADB
-  SSHD -.->|"R26 tunnel to 127.0.0.1:8025, test mail"| MAILPIT
+  SSHD -.->|"R26 optional tunnels: Mailpit :8025, Zabbix UI :8081, Qdrant dashboard :6333"| MAILPIT
+  MARIADB -.->|"R27 data, file"| VMDB
+  QDRANT -.->|"R27 data, file"| VQD
+  ZDB -.->|"R27 data, file"| VZDB
+  CH -.->|"R27 data, file"| VCH
 ```
 
 ## Entities
@@ -114,7 +124,8 @@ flowchart LR
 | sentinel-clickhouse-test | container from `docker run` in `clickhouse/setup_test_clickhouse.sh`, alias `clickhouse` | ClickHouse 26.11 | `127.0.0.1:8123` to `8123` | stopped | Test ClickHouse with a read-only user; volume `sentinel-clickhouse-data` |
 | mailpit | container, profile `mail-test` | `axllent/mailpit:v1.35.1` | `127.0.0.1:8025` to `8025` (SMTP `1025` inside only) | stopped | Catches every email so nothing leaves the testbed |
 | Model files | host folder, mounted read-only | `/unified/user/cj/ai_agent/sentinel_models` | none | n/a | GGUF files for `embeddings` and `llm` |
-| Rule files | repo folder, mounted read-only | `config/rules/*.yaml` | none | n/a | ClickHouse rules (`api_tps_low`, `api_tps_drop`) |
+| Rule files | repo folder, mounted read-only into `scheduler` and `worker-checks` | `config/rules/*.yaml` | none | n/a | ClickHouse rules (`api_tps_low`, `api_tps_drop`) |
+| Volumes | Docker named volumes | `sentinel-mariadb`, `sentinel-qdrant`, `sentinel-chat`, `sentinel-zabbix-db`, `sentinel-clickhouse-data` | none | exist | Keep each database's data across restarts |
 
 ## Relationships
 | # | From | To | Port and protocol | What happens |
@@ -126,7 +137,7 @@ flowchart LR
 | R5 | zabbix-server | receiver | `8080`, HTTP `POST /webhooks/zabbix` | Webhook media type sends problems and recoveries, with a bearer token |
 | R6 | zabbix-server | receiver | `8080`, HTTP `GET /healthz`, `/healthz/queue` | Zabbix watches Sentinel itself and raises a problem if it stays unhealthy 3 minutes |
 | R7 | receiver | mariadb | `3306`, MySQL | Adds one `zabbix_event` or `generic_event` job on lane `alerts`; a repeated event is dropped by its key. Other sources may `POST /events` on the same port (none connected yet) |
-| R8 | scheduler | Rule files | file, read-only mount | Reads the YAML rules (mounted, so editing them needs no rebuild) |
+| R8 | scheduler, worker-checks | Rule files | file, read-only mount | The scheduler reads which rules to queue; the worker reads the rule's query and limits. Mounted, so editing a rule needs no rebuild |
 | R9 | scheduler | mariadb | `3306`, MySQL | Adds one `clickhouse_check` job per rule per slot on lane `checks` |
 | R10 | worker-alerts | mariadb | `3306`, MySQL | Claims `alerts` jobs with `SKIP LOCKED`, opens or resolves incidents, queues `notify_email`, `notify_digest` and (lane `slow`) `index_incident` |
 | R11 | worker-alerts | mailpit | `1025`, SMTP, STARTTLS off | Sends problem, resolved and digest emails. Production relay not connected yet (morning report question 1) |
@@ -144,7 +155,8 @@ flowchart LR
 | R23 | web | sentinel-chat volume | file (SQLite) | LangGraph `SqliteSaver` keeps each conversation (`user:conversation` thread) |
 | R24 | embeddings, llm | Model files | file, read-only mount | Load the GGUF model at start |
 | R25 | app | mariadb | `3306`, MySQL | `migrate` applies Alembic migrations; `index-missing` queues index jobs for unindexed incidents |
-| R26 | sshd | mailpit | `8025`, HTTP | Optional tunnel (`-L 8025:127.0.0.1:8025`) to read test emails |
+| R26 | sshd | mailpit (and other `127.0.0.1` ports) | `8025`, HTTP | Optional tunnels the same way as R18: `-L 8025:127.0.0.1:8025` for test emails, `8081` for the test Zabbix UI, `6333` for the Qdrant dashboard |
+| R27 | mariadb, qdrant, zabbix-db, sentinel-clickhouse-test | their volumes | file | Data kept across restarts (`web` uses `sentinel-chat`, R23) |
 
 Not drawn: integration tests run from the host's uv environment reach `127.0.0.1:3306` and `127.0.0.1:6333`
 directly. No production system (Zabbix, ClickHouse, SMTP relay) is connected yet; see

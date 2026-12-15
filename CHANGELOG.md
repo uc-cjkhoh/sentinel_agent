@@ -8,7 +8,7 @@ KB commits are in this repo. Times are UTC+8; the testbed's clock is on America/
 ## 2026-12-16
 | Time | Change | Commits |
 |---|---|---|
-| 07:50 | KB: new [topology.md](docs/architecture/topology.md), the as-built topology: diagram of every container and connection with ports, entity and relationship tables, hosting URLs checked on the host | KB this commit |
+| 07:40-07:42 | KB: new [topology.md](docs/architecture/topology.md), the as-built topology: diagram of every container and connection with ports, entity and relationship tables, hosting URLs checked on the host; Mermaid source checked by reading, not rendered | KB `36728cf` and next |
 
 ## 2026-12-15
 | Time | Change | Commits |
