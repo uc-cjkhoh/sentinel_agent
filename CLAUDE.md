@@ -13,10 +13,12 @@
 [prec]: /unified/user/cj/general_kb/agent-behavior/core/precedence.md
 
 ## 2. Where the code is
-- Code root: `/unified/user/cj/ai_agent/sentinel_agent/`. It holds only `proposal.md` today; no code yet.
+- Code root: `sentinel_agent_codebase/` on the testbed 10.168.50.40, where all development and testing
+  happen ([D14](docs/decisions/d14-testbed-development.md)). Not created yet; planned files are in
+  [docs/architecture/code-layout.md](docs/architecture/code-layout.md).
+- This machine holds only the KB: never create code, environments or containers here.
 - This KB (`/unified/user/cj/ai_agent/sentinel_agent_kb/`) is docs only. Never scaffold code into it.
-- The KB copy of the proposal is [docs/reference/proposal.md](docs/reference/proposal.md); the original
-  stays in the code root.
+- The proposal lives only in the KB: [docs/reference/proposal.md](docs/reference/proposal.md).
 
 ## 3. Golden rules
 Full text: [docs/development/coding-standards.md](docs/development/coding-standards.md).
@@ -39,9 +41,11 @@ User question --> AI chatbot (LangGraph + self-hosted LLM) --> retrieves from Qd
 Planned, not built. Detail: [docs/architecture/overview.md](docs/architecture/overview.md).
 
 ## 5. Build, run, test, deploy
+- Python and dependencies through uv only ([D13](docs/decisions/d13-uv-generated-config.md)): `uv run ...`,
+  `uv add ...`; never edit `pyproject.toml` dependencies or `uv.lock` by hand.
 - None yet: no code. Record the commands here when the code repo is bootstrapped
   ([backlog](docs/development/backlog/index.md)).
-- Live service and host: not set up. Host investigation is the first backlog item.
+- Host: [docs/operations/testbed-host.md](docs/operations/testbed-host.md). Services not set up yet.
 - Credentials: described (not stored) in `docs/operations/credentials.local.md`, git-ignored.
 
 ## 6. Source layout
@@ -59,19 +63,24 @@ sentinel_agent_kb/
 └── docs/
     ├── README.md             docs index
     ├── architecture/
-    │   └── overview.md       planned components and flow
+    │   ├── index.md
+    │   ├── overview.md       components and relationship diagram
+    │   ├── design.md         full design, phases
+    │   └── code-layout.md    files to create in the code repo
     ├── concepts/
     │   ├── index.md
     │   ├── metrics-monitoring.md
     │   └── ai-chatbot.md
     ├── decisions/
-    │   ├── README.md         D1..D10 lookup and open questions
-    │   └── d1-..d10-*.md     one decision per file
+    │   ├── README.md         D1..D16 lookup and open questions
+    │   └── d1-..d16-*.md     one decision per file
     ├── reference/
     │   ├── index.md
-    │   ├── proposal.md       verbatim copy of the proposal
+    │   ├── proposal.md       the project proposal (only copy)
+    │   ├── database-schema.md
     │   └── glossary.md
     ├── operations/
+    │   ├── testbed-host.md   observed testbed facts
     │   └── credentials.local.md   git-ignored
     └── development/
         ├── index.md
@@ -85,6 +94,9 @@ sentinel_agent_kb/
 | Task | Code path | Doc |
 |---|---|---|
 | Overall flow, component boundaries | not yet | [architecture/overview.md](docs/architecture/overview.md) |
+| Goals, phases, interfaces, behaviour rules | not yet | [architecture/design.md](docs/architecture/design.md) |
+| Which file to create where | not yet | [architecture/code-layout.md](docs/architecture/code-layout.md) |
+| MariaDB tables | not yet | [reference/database-schema.md](docs/reference/database-schema.md) |
 | Anomaly detection, Zabbix and ClickHouse sources | not yet | [concepts/metrics-monitoring.md](docs/concepts/metrics-monitoring.md) |
 | Chatbot, RAG, embeddings, Qdrant | not yet | [concepts/ai-chatbot.md](docs/concepts/ai-chatbot.md) |
 | Why a technology was chosen | n/a | [decisions/README.md](docs/decisions/README.md) |

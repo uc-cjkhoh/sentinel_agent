@@ -18,7 +18,7 @@ been verified. Choices are recorded in [../decisions/README.md](../decisions/REA
 | Vector store | Holds the context ("harness information") the chatbot retrieves from, and the chatbot's long-term memory | Qdrant ([D4](../decisions/d4-qdrant.md), [D9](../decisions/d9-qdrant-long-term-memory.md)) |
 | Embedding model | Turns that context into vectors | Qwen3-Embedding-4B ([D3](../decisions/d3-embedding-model.md)) |
 | Chatbot orchestration | RAG pipeline and conversation state | LangChain, LangGraph with checkpoints ([D2](../decisions/d2-rag-langchain-langgraph.md)) |
-| LLM runtime | Serves the self-hosted chat model | llama.cpp on CPU-only hosts, vLLM with a GPU ([D6](../decisions/d6-llm-runtime.md)) |
+| LLM runtime | Serves the self-hosted chat model | llama.cpp, since the testbed is CPU-only ([D6](../decisions/d6-llm-runtime.md)) |
 | Relational store | Holds the message queue; other uses open | MariaDB 12.3 LTS ([D7](../decisions/d7-mariadb.md), [D10](../decisions/d10-mariadb-queue.md)) |
 
 ## Relationships
@@ -67,7 +67,7 @@ been verified. Choices are recorded in [../decisions/README.md](../decisions/REA
 | Worker | reads metrics from | Zabbix | |
 | Worker | reads data from | ClickHouse | Access method open |
 | Worker | reads / writes | MariaDB | Uses beyond the queue open (open question 3) |
-| Worker | writes incident context (embedded) to | Qdrant | Contents of "harness information" open |
+| Worker | writes incident context (embedded) to | Qdrant | Phase 3 stores incident records only; runbooks later |
 | Worker | warns | User | Channel open |
 | User | asks | Chatbot | Access (UI, chat tool, API) open |
 | Chatbot | retrieves context from | Qdrant | |
@@ -84,5 +84,5 @@ been verified. Choices are recorded in [../decisions/README.md](../decisions/REA
 - The LLM runs on the project's own host; incident data is not sent to an outside service.
 
 ## Deployment target
-Host 10.168.50.40. Its spec (CPU-only or GPU) is not known yet and decides the LLM runtime
-([backlog](../development/backlog/environment.md)).
+Host 10.168.50.40, also the development and test machine ([D14](../decisions/d14-testbed-development.md)):
+CPU-only, 8 vCPU, 15 GiB RAM, Docker and Compose installed ([testbed host](../operations/testbed-host.md)).

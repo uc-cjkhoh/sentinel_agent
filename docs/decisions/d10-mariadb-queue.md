@@ -9,7 +9,7 @@ components: []
 - **Rationale:**
   - No new service to install, secure and monitor on a host whose spec is still unknown.
   - Expected volume (Zabbix alerts and data checks) is far below what a table queue handles. The real
-    rate is *unverified* until the host investigation.
+    rate is *unverified*: the production Zabbix is not connected yet.
   - A queued message is a committed row, so a restart or crash does not lose alerts.
   - The same database can link each warning to the message that caused it.
 
@@ -31,6 +31,6 @@ components: []
 - Workers stay idempotent: a job can run twice after a crash between work and completion.
 - Completed and dead rows need a retention rule so the table does not grow without bound.
 - *Unverified:* `SKIP LOCKED` support on the installed MariaDB version (believed available since 10.6);
-  checked during the host investigation.
+  checked on the first `mariadb:12.3` container run in phase 1.
 - Revisit if sustained volume reaches hundreds of messages per second or several consumers need the same
   events; Redis Streams with consumer groups is the fallback. Kafka is out of scale for one host.

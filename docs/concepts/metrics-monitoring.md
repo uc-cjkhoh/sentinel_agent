@@ -18,9 +18,16 @@ module or OS status.
 | Zabbix | OS-level resource usage | |
 | Zabbix | TPS (transactions per second) | |
 
+## Detection
+Zabbix problems come from Zabbix's own triggers. ClickHouse checks in phase 3 are fixed thresholds per rule
+(user decision); trend and anomaly detection is a later backlog item.
+
+## Warnings
+Users are warned in a Microsoft Teams channel through a one-way Workflows webhook
+([D11](../decisions/d11-teams-phased-delivery.md)); behaviour rules (severity filter, storm guard) are in
+[../architecture/design.md](../architecture/design.md#behaviour-rules).
+
 ## Open points
-- What counts as an anomaly: fixed thresholds, Zabbix triggers, or statistical detection on trends.
-- How Zabbix delivers to the receiver (webhook media type, API polling, or both).
-- How the user is warned (channel and format).
+- How Zabbix delivers to the receiver: the design defaults to a webhook media type.
 
 These are tracked in [../decisions/README.md](../decisions/README.md#open-questions).

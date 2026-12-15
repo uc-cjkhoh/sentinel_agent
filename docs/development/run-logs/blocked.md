@@ -5,6 +5,6 @@ components: []
 
 Format: `- YYYY-MM-DD **item**: what blocked it. Unblocks when: ...`
 
-- 2026-12-15 **Host investigation (10.168.50.40)**: not attempted during KB setup; remote access needs the
-  user's go-ahead and credentials. Unblocks when: the user confirms access method and provides credentials
-  through the local credentials file.
+- 2026-12-15 **Phase 4 Teams bot**: needs an inbound public route to the testbed and an Azure bot
+  registration ([D11](../../decisions/d11-teams-phased-delivery.md)). Unblocks when: the network team and a
+  Teams admin provide both.

@@ -18,13 +18,15 @@ database. Retrieval-augmented generation: the relevant context is fetched first,
 | Embeddings | Qwen/Qwen3-Embedding-4B | [D3](../decisions/d3-embedding-model.md) |
 | Vector store | Qdrant | [D4](../decisions/d4-qdrant.md) |
 | Long-term memory (across conversations) | Qdrant | [D9](../decisions/d9-qdrant-long-term-memory.md) |
-| Model runtime | llama.cpp (CPU) or vLLM (GPU) | [D6](../decisions/d6-llm-runtime.md) |
+| Model runtime | llama.cpp (testbed is CPU-only) | [D6](../decisions/d6-llm-runtime.md) |
 
 ## Open points
 - Which chat model; only the embedding model is named.
-- What "harness information" contains (alert payloads, metric snapshots, runbooks) and who writes it.
+- "Harness information" is incident records in phase 3 (what fired, values, resolution), written by the
+  worker; runbooks and system docs are a later backlog item.
 - Where the LangGraph checkpoints are persisted. They hold short-term (per-conversation) memory only.
 - How long-term memory in Qdrant is wired into the graph, what is remembered, and its scope.
-- How users reach the chatbot (UI, chat tool, API only).
+- Users will reach the chatbot through a Teams bot ([D11](../decisions/d11-teams-phased-delivery.md)), phase 4;
+  blocked on an inbound route and Azure bot registration.
 
 Tracked in [../decisions/README.md](../decisions/README.md#open-questions).

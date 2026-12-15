@@ -8,9 +8,9 @@ The folder tree lives only in [../CLAUDE.md](../CLAUDE.md#8-kb-directory-map). R
 
 | Folder | Holds |
 |---|---|
-| [architecture/](architecture/overview.md) | Planned components and data flow |
+| [architecture/](architecture/index.md) | Overview, design, code layout |
 | [concepts/](concepts/index.md) | What each feature does and why |
 | [decisions/](decisions/README.md) | Stack decisions and open questions |
 | [reference/](reference/index.md) | The proposal (verbatim) and glossary |
 | [development/](development/index.md) | Coding standards, review gates, backlog, blocked log |
-| `operations/` | `credentials.local.md` only (git-ignored); no live service yet |
+| [operations/](operations/testbed-host.md) | Testbed host facts; `credentials.local.md` (git-ignored) |
