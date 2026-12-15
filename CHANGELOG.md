@@ -8,6 +8,7 @@ KB commits are in this repo. Times are UTC+8; the testbed's clock is on America/
 ## 2026-12-15
 | Time | Change | Commits |
 |---|---|---|
+| 16:24 | **v0.1.0:** phase 1 merged into `main` and tagged; branch deleted; 43 tests pass on `main` | code `3347ca7` |
 | 16:20 | Code repo README: "where to find things" table, layout, quick start, easy-to-miss rules; one-line descriptions on every test file and package | code `c6b45fc` |
 | 16:08 | Dedup and incident keys compare byte for byte (`utf8mb4_bin`): event ids differing only in case were treated as one event and the second was dropped | code `f516c11` |
 | 16:04 | Phase 1 review fixes: a try is counted when a job is taken, so a job whose worker keeps dying ends `dead`; a worker whose lock expired cannot finish a job another worker took; READ COMMITTED sessions so a duplicate event racing another commit returns the existing job | code `13674b6` |

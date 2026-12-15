@@ -30,7 +30,7 @@ Login details are kept outside the KB; never write them here.
 | Existing images | `clickhouse-testenv:almalinux9-systemd` (AlmaLinux 9 + systemd + SSH, no ClickHouse inside; used by [D16](../decisions/d16-clickhouse-testenv.md)), `mariadb:12.3`, `sentinel-app` (built from the repo) |
 | Account | `unified` has sudo (group `wheel`) |
 | Clock | Time zone America/New_York (EST, UTC-5), synchronised; git and log times there are EST |
-| Code folder | `/unified/user/cj/ai_agent/sentinel_agent_codebase/`, uv package `sentinel`, local git repo (`main`, plus `phase-1-foundations` until merged) |
+| Code folder | `/unified/user/cj/ai_agent/sentinel_agent_codebase/`, uv package `sentinel`, local git repo on `main`, tag `v0.1.0` (phase 1) |
 
 ## Outbound HTTPS
 Reachable: astral.sh, ghcr.io, pypi.org, download.docker.com, huggingface.co, login.microsoftonline.com.

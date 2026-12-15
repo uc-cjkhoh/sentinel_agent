@@ -17,8 +17,8 @@
 
 ## 2. Where the code is
 - Code root: `sentinel_agent_codebase/` on the testbed 10.168.50.40, where all development and testing
-  happen ([D14](docs/decisions/d14-testbed-development.md)). Phases 0-1 are built (local git, no remote;
-  phase 1 on branch `phase-1-foundations`); files still to create are in
+  happen ([D14](docs/decisions/d14-testbed-development.md)). Phases 0-1 are built and merged into `main`,
+  tag `v0.1.0` (local git, no remote); files still to create are in
   [docs/architecture/code-layout.md](docs/architecture/code-layout.md).
 - This machine holds only the KB: never create code, environments or containers here.
 - This KB (`/unified/user/cj/ai_agent/sentinel_agent_kb/`) holds docs only. Never put code in it.

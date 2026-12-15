@@ -4,8 +4,7 @@ Sentinel Agent watches applications, modules and servers and warns users when so
 state. A chatbot running on our own server will later explain each warning.
 
 **Status: phase 1 of 4 built.** On the testbed: the `sentinel` package with settings, logging, CLI, the
-MariaDB tables and the job queue, plus a running MariaDB container (branch `phase-1-foundations`, not yet
-merged). Nothing receives events or sends warnings yet. Everything after phase 1 describes the *planned*
+MariaDB tables and the job queue, plus a running MariaDB container (`main`, tag `v0.1.0`). Nothing receives events or sends warnings yet. Everything after phase 1 describes the *planned*
 system, based on the [project proposal](docs/reference/proposal.md).
 
 ## Start here
