@@ -17,8 +17,8 @@
 
 ## 2. Where the code is
 - Code root: `sentinel_agent_codebase/` on the testbed 10.168.50.40, where all development and testing
-  happen ([D14](docs/decisions/d14-testbed-development.md)). Phase 0 is done: a uv package `sentinel`
-  (git branch `main`, local only, no remote) with its dependencies; the planned files are in
+  happen ([D14](docs/decisions/d14-testbed-development.md)). Phases 0-1 are built (local git, no remote;
+  phase 1 on branch `phase-1-foundations`); files still to create are in
   [docs/architecture/code-layout.md](docs/architecture/code-layout.md).
 - This machine holds only the KB: never create code, environments or containers here.
 - This KB (`/unified/user/cj/ai_agent/sentinel_agent_kb/`) holds docs only. Never put code in it.
@@ -44,7 +44,8 @@ Zabbix / ClickHouse / other sources --webhook or request--> Receiver (FastAPI)
                                    --> stores incident context in Qdrant (embeddings)
 User question --> AI chatbot (LangGraph + self-hosted LLM) --> retrieves from Qdrant --> explanation
 ```
-Planned, not built. More detail: [docs/architecture/overview.md](docs/architecture/overview.md).
+Phase 1 built the queue and its tables; the receiver, worker and the rest are planned. More detail:
+[docs/architecture/overview.md](docs/architecture/overview.md).
 
 ## 5. Build, run, test, deploy
 - Python and dependencies through uv only ([D13](docs/decisions/d13-uv-generated-config.md)): `uv run ...`,

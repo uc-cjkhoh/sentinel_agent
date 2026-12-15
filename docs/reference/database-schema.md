@@ -5,7 +5,9 @@ status: built (phase 1)
 # Database schema (MariaDB)
 
 **Built in phase 1.** Created by migration `0001_queue_incidents` ([../architecture/code-layout.md](../architecture/code-layout.md)).
-Queue behaviour: [../decisions/d10-mariadb-queue.md](../decisions/d10-mariadb-queue.md).
+Queue behaviour: [../decisions/d10-mariadb-queue.md](../decisions/d10-mariadb-queue.md). Key columns use
+`utf8mb4_bin` so they compare byte for byte; the server default ignores case and accents and would treat two
+different event ids as one.
 
 ## `jobs`
 | Column | Type | Notes |
@@ -13,7 +15,7 @@ Queue behaviour: [../decisions/d10-mariadb-queue.md](../decisions/d10-mariadb-qu
 | `id` | BIGINT PK auto | |
 | `job_type` | VARCHAR(64) | `zabbix_event`, `generic_event`, `notify_email`, `notify_digest`, `clickhouse_check`, `index_incident` |
 | `lane` | VARCHAR(32) | `alerts`, `checks`, `slow` |
-| `dedup_key` | VARCHAR(255) UNIQUE NULL | e.g. `zabbix:<event_id>:<event_value>`; NULL for internal jobs |
+| `dedup_key` | VARCHAR(255) UNIQUE NULL, `utf8mb4_bin` | e.g. `zabbix:<event_id>:<event_value>`; NULL for internal jobs |
 | `payload` | JSON | Checked input; never secrets |
 | `status` | ENUM(`pending`,`processing`,`done`,`dead`) | |
 | `attempts` | INT | Goes up by one each time a worker takes the job; also the worker's token for finishing it |
@@ -29,8 +31,8 @@ Index: (`lane`, `status`, `available_at`) for the query that takes jobs.
 |---|---|---|
 | `id` | BIGINT PK auto | |
 | `source` | VARCHAR(32) | `zabbix`, `clickhouse`, or another component's name |
-| `source_key` | VARCHAR(255) UNIQUE | Zabbix event ID of the problem, or rule ID plus subject |
-| `trigger_key` | VARCHAR(255) indexed | `zabbix:<trigger_id>` or rule ID plus subject; finds a recent incident to reopen when flapping |
+| `source_key` | VARCHAR(255) UNIQUE, `utf8mb4_bin` | Zabbix event ID of the problem, or rule ID plus subject |
+| `trigger_key` | VARCHAR(255) indexed, `utf8mb4_bin` | `zabbix:<trigger_id>` or rule ID plus subject; finds a recent incident to reopen when flapping |
 | `severity` | VARCHAR(16) | |
 | `subject` | VARCHAR(255) | Host or monitored object |
 | `title` | VARCHAR(512) | Trigger or rule name |

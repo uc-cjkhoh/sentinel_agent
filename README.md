@@ -3,9 +3,10 @@
 Sentinel Agent watches applications, modules and servers and warns users when something is in a critical
 state. A chatbot running on our own server will later explain each warning.
 
-**Status: designed, not built.** The design is approved and the step-by-step plan is waiting for review.
-On the testbed, phase 0 is done: uv, Python 3.14 and an empty `sentinel` package with its dependencies, in
-a local git repo. Everything else here describes the *planned* system, based on the [project proposal](docs/reference/proposal.md).
+**Status: phase 1 of 4 built.** On the testbed: the `sentinel` package with settings, logging, CLI, the
+MariaDB tables and the job queue, plus a running MariaDB container (branch `phase-1-foundations`, not yet
+merged). Nothing receives events or sends warnings yet. Everything after phase 1 describes the *planned*
+system, based on the [project proposal](docs/reference/proposal.md).
 
 ## Start here
 | Read | For |
@@ -19,7 +20,7 @@ a local git repo. Everything else here describes the *planned* system, based on 
 | [docs/README.md](docs/README.md) | Full docs index |
 
 ## What it is not
-- Not built yet: no code, nothing deployed, no running service.
+- Not working yet: no receiver, worker or warnings until phase 2.
 - Not a replacement for Zabbix: Zabbix collects server and application metrics, and Sentinel Agent reads them.
 - Not a cloud AI service: the language model runs on our own server, with llama.cpp
   ([D6](docs/decisions/d6-llm-runtime.md)).

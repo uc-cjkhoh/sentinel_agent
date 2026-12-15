@@ -1,10 +1,11 @@
 ---
 components: []
-status: proposed, not built
+status: message queue and its tables built (phase 1); everything else planned
 ---
 # Architecture overview
 
-**Planned, not built.** Based on [the proposal](../reference/proposal.md). None of these parts exist yet.
+Based on [the proposal](../reference/proposal.md). Built so far: the message queue (MariaDB jobs table) and
+the relational store. Every other part is planned.
 The reasons for each choice are in [../decisions/README.md](../decisions/README.md).
 
 ## Components

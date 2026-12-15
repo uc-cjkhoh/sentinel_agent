@@ -1,10 +1,10 @@
 ---
 components: []
-status: proposed, not built
+status: phase 1 built; phases 2-4 planned
 ---
 # Design
 
-**Planned, not built.** The reference for whoever builds Sentinel Agent. Big picture:
+**Phase 1 built; phases 2-4 planned.** The reference for whoever builds Sentinel Agent. Big picture:
 [overview.md](overview.md). Files to create: [code-layout.md](code-layout.md). Tables:
 [../reference/database-schema.md](../reference/database-schema.md). Items marked *(builder's call)* were
 chosen while designing and can be changed without asking. Everything else was decided by the user or comes
