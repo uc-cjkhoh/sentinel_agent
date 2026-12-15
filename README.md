@@ -3,9 +3,9 @@
 Sentinel Agent watches applications, modules and servers and warns users when something is in a critical
 state. A chatbot running on our own server will later explain each warning.
 
-**Status: designed, not built.** The design is approved and the step-by-step plan is waiting for review. On the testbed, only uv,
-Python 3.14 and an empty virtual environment exist so far. Everything else here describes the *planned*
-system, based on the [project proposal](docs/reference/proposal.md).
+**Status: designed, not built.** The design is approved and the step-by-step plan is waiting for review.
+On the testbed, phase 0 is done: uv, Python 3.14 and an empty `sentinel` package with its dependencies, in
+a local git repo. Everything else here describes the *planned* system, based on the [project proposal](docs/reference/proposal.md).
 
 ## Start here
 | Read | For |
