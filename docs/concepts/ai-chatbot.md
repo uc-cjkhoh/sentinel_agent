@@ -14,15 +14,17 @@ database. Retrieval-augmented generation: the relevant context is fetched first,
 | Piece | Proposed | Decision |
 |---|---|---|
 | Orchestration | LangChain and LangGraph | [D2](../decisions/d2-rag-langchain-langgraph.md) |
-| Conversation state | LangGraph checkpoints | [D2](../decisions/d2-rag-langchain-langgraph.md) |
+| Conversation state (short-term memory) | LangGraph checkpoints | [D2](../decisions/d2-rag-langchain-langgraph.md) |
 | Embeddings | Qwen/Qwen3-Embedding-4B | [D3](../decisions/d3-embedding-model.md) |
 | Vector store | Qdrant | [D4](../decisions/d4-qdrant.md) |
+| Long-term memory (across conversations) | Qdrant | [D9](../decisions/d9-qdrant-long-term-memory.md) |
 | Model runtime | llama.cpp (CPU) or vLLM (GPU) | [D6](../decisions/d6-llm-runtime.md) |
 
 ## Open points
 - Which chat model; only the embedding model is named.
 - What "harness information" contains (alert payloads, metric snapshots, runbooks) and who writes it.
-- Where the LangGraph checkpoints are persisted.
+- Where the LangGraph checkpoints are persisted. They hold short-term (per-conversation) memory only.
+- How long-term memory in Qdrant is wired into the graph, what is remembered, and its scope.
 - How users reach the chatbot (UI, chat tool, API only).
 
 Tracked in [../decisions/README.md](../decisions/README.md#open-questions).

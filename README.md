@@ -12,7 +12,7 @@ a self-hosted AI chatbot that explains the warnings it raised.
 | [CLAUDE.md](CLAUDE.md) | Working rules, commands, directory map, where things live |
 | [docs/architecture/overview.md](docs/architecture/overview.md) | Planned components and data flow |
 | [docs/concepts/index.md](docs/concepts/index.md) | The two features: metrics monitoring and the AI chatbot |
-| [docs/decisions/README.md](docs/decisions/README.md) | Stack decisions D1..D8 and open questions |
+| [docs/decisions/README.md](docs/decisions/README.md) | Stack decisions D1..D9 and open questions |
 | [docs/development/backlog/index.md](docs/development/backlog/index.md) | What to do next |
 | [docs/README.md](docs/README.md) | Full docs index |
 

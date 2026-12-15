@@ -15,7 +15,7 @@ been verified. Choices are recorded in [../decisions/README.md](../decisions/REA
 | Receiver | Stays up to accept messages from other components by webhook or web request | Python 3.14, FastAPI ([D5](../decisions/d5-fastapi.md), [D8](../decisions/d8-receiver-queue-worker.md)) |
 | Message queue | Holds received messages until a worker takes them | Technology open ([D8](../decisions/d8-receiver-queue-worker.md)) |
 | Worker | Processes messages, reads databases, talks to other components, raises warnings | Python 3.14 ([D8](../decisions/d8-receiver-queue-worker.md)) |
-| Vector store | Holds the context ("harness information") the chatbot retrieves from | Qdrant ([D4](../decisions/d4-qdrant.md)) |
+| Vector store | Holds the context ("harness information") the chatbot retrieves from, and the chatbot's long-term memory | Qdrant ([D4](../decisions/d4-qdrant.md), [D9](../decisions/d9-qdrant-long-term-memory.md)) |
 | Embedding model | Turns that context into vectors | Qwen3-Embedding-4B ([D3](../decisions/d3-embedding-model.md)) |
 | Chatbot orchestration | RAG pipeline and conversation state | LangChain, LangGraph with checkpoints ([D2](../decisions/d2-rag-langchain-langgraph.md)) |
 | LLM runtime | Serves the self-hosted chat model | llama.cpp on CPU-only hosts, vLLM with a GPU ([D6](../decisions/d6-llm-runtime.md)) |
@@ -45,14 +45,16 @@ been verified. Choices are recorded in [../decisions/README.md](../decisions/REA
  +------------------+   reads / writes (role open)        |   |   +--------------------------------+
  |     MariaDB      |<------------------------------------+   |   | Chatbot (LangChain, LangGraph) |
  +------------------+                                         |   +--------------------------------+
-                                               writes context |      |            |               |
-                                                              v      | retrieves  | prompts       | saves state
-                                                    +-------------+  |            v               v
-                                                    |   Qdrant    |<-+      +-------------+ +--------------+
-                                                    +-------------+         | LLM runtime | |  Checkpoint  |
-                                                                            | llama.cpp / | | store (open) |
-                                                                            |    vLLM     | +--------------+
-                                                                            +-------------+
+                                               writes context |      | retrieves  |               |
+                                                              v      | context,   | prompts       | saves state
+                                                    +-------------+  | reads and  |               |
+                                                    |   Qdrant    |<-+ writes     |               |
+                                                    +-------------+    memory     v               v
+                                                                            +-------------+ +--------------+
+                                                                            | LLM runtime | | Checkpointer |
+                                                                            | llama.cpp / | | short-term   |
+                                                                            |    vLLM     | | memory only  |
+                                                                            +-------------+ +--------------+
 ```
 
 | From | Relationship | To | Status |
@@ -68,8 +70,9 @@ been verified. Choices are recorded in [../decisions/README.md](../decisions/REA
 | Worker | warns | User | Channel open |
 | User | asks | Chatbot | Access (UI, chat tool, API) open |
 | Chatbot | retrieves context from | Qdrant | |
+| Chatbot | reads and writes long-term memory in | Qdrant | [D9](../decisions/d9-qdrant-long-term-memory.md); integration method open |
 | Chatbot | prompts | LLM runtime | Chat model open |
-| Chatbot | saves conversation state to | Checkpoint store | Store open |
+| Chatbot | saves conversation state to | Checkpointer | Short-term (per-thread) memory only; backend open. Long-term memory is in Qdrant ([D9](../decisions/d9-qdrant-long-term-memory.md)) |
 | Worker, Chatbot | embed text with | Embedding model | |
 
 ## Boundaries worth keeping

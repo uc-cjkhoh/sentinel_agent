@@ -64,8 +64,8 @@ sentinel_agent_kb/
     │   ├── metrics-monitoring.md
     │   └── ai-chatbot.md
     ├── decisions/
-    │   ├── README.md         D1..D8 lookup and open questions
-    │   └── d1-..d8-*.md      one decision per file
+    │   ├── README.md         D1..D9 lookup and open questions
+    │   └── d1-..d9-*.md      one decision per file
     ├── reference/
     │   ├── index.md
     │   ├── proposal.md       verbatim copy of the proposal
