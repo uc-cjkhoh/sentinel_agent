@@ -1,0 +1,28 @@
+---
+components: []
+status: proposed, not built
+---
+# AI chatbot
+
+**Proposed, not built.** Source: [proposal](../reference/proposal.md), feature 2.
+
+## What it does
+A self-hosted LLM explains a warning or alert that happened, using "harness information" stored in a vector
+database. Retrieval-augmented generation: the relevant context is fetched first, then given to the model.
+
+## Pieces
+| Piece | Proposed | Decision |
+|---|---|---|
+| Orchestration | LangChain and LangGraph | [D2](../decisions/d2-rag-langchain-langgraph.md) |
+| Conversation state | LangGraph checkpoints | [D2](../decisions/d2-rag-langchain-langgraph.md) |
+| Embeddings | Qwen/Qwen3-Embedding-4B | [D3](../decisions/d3-embedding-model.md) |
+| Vector store | Qdrant | [D4](../decisions/d4-qdrant.md) |
+| Model runtime | llama.cpp (CPU) or vLLM (GPU) | [D6](../decisions/d6-llm-runtime.md) |
+
+## Open points
+- Which chat model; only the embedding model is named.
+- What "harness information" contains (alert payloads, metric snapshots, runbooks) and who writes it.
+- Where the LangGraph checkpoints are persisted.
+- How users reach the chatbot (UI, chat tool, API only).
+
+Tracked in [../decisions/README.md](../decisions/README.md#open-questions).
