@@ -17,8 +17,8 @@
 
 ## 2. Where the code is
 - Code root: `sentinel_agent_codebase/` on the testbed 10.168.50.40, where all development and testing
-  happen ([D14](docs/decisions/d14-testbed-development.md)). Phases 0-2 are built and merged into `main`,
-  tag `v0.2.0` (local git, no remote); files still to create are in
+  happen ([D14](docs/decisions/d14-testbed-development.md)). All phases (0-4) are built and merged into `main`,
+  tag `v0.4.0` (local git, no remote); new files are planned in
   [docs/architecture/code-layout.md](docs/architecture/code-layout.md).
 - This machine holds only the KB: never create code, environments or containers here.
 - This KB (`/unified/user/cj/ai_agent/sentinel_agent_kb/`) holds docs only. Never put code in it.
@@ -44,8 +44,8 @@ Zabbix / ClickHouse / other sources --webhook or request--> Receiver (FastAPI)
                                    --> stores incident context in Qdrant (embeddings)
 User question --> AI chatbot (LangGraph + self-hosted LLM) --> retrieves from Qdrant --> explanation
 ```
-Phases 1-2 built the queue, the receiver, the worker and the warning emails; ClickHouse checks, Qdrant and
-the chatbot are planned (phases 3-4). More detail:
+All built: queue, receiver, worker and warning emails (phases 1-2), ClickHouse checks and incident memory in
+Qdrant (phase 3), the chatbot on a web page (phase 4). More detail:
 [docs/architecture/overview.md](docs/architecture/overview.md).
 
 ## 5. Build, run, test, deploy
@@ -54,16 +54,24 @@ the chatbot are planned (phases 3-4). More detail:
 - Reach the testbed: `ssh unified@10.168.50.40` (key login with the default `~/.ssh/id_ed25519`), then
   `cd /unified/user/cj/ai_agent/sentinel_agent_codebase`.
 - Every testbed shell first: `export UV_PYTHON_PREFERENCE=only-managed PATH="$HOME/.local/bin:$PATH"`.
-- Check commands (all must pass before every commit):
-  `uv run ruff format --check . && uv run ruff check . && uv run mypy src && uv run pytest`.
+- Check commands (all must pass before every commit; add `set -o pipefail` if you pipe pytest through `tail`):
+  `uv run ruff format --check . && uv run ruff check . && uv run mypy src && uv run pytest`. Integration tests
+  for indexing and the chatbot also need Qdrant on `127.0.0.1:6333`.
 - Database: `docker compose --profile core up -d mariadb` (MariaDB 12.3 on `127.0.0.1:3306`; `.env` sets
   `COMPOSE_FILE=compose.yaml:compose.dev.yaml`). Integration tests need it up and `SENTINEL_TEST_ADMIN_URL`
   in `.env`; they use a throwaway database `sentinel_test`.
 - CLI: `uv run sentinel settings --example` (regenerates `.env.example`), `uv run sentinel migrate`,
-  `sentinel receiver` (port 8080), `sentinel worker --lanes alerts`.
+  `sentinel receiver` (port 8080), `sentinel worker --lanes alerts|checks|slow`, `sentinel scheduler`,
+  `sentinel index-missing [--all]`, `sentinel web` (port 8092).
 - Running stack: `docker compose --profile core up -d --build` (mariadb, receiver on `:8080`, worker-alerts);
   after a schema change first `docker compose --profile tools run --rm app migrate`. Exactly one
-  `worker-alerts` (the storm guard has no lock).
+  `worker-alerts` (the storm guard has no lock), one `worker-slow`, one `web`.
+- Profile `checks`: `worker-slow`, `embeddings` (`127.0.0.1:8090`, 3 vCPU), `qdrant` (`127.0.0.1:6333`),
+  `scheduler` and `worker-checks` (only with a ClickHouse configured). Profile `chat`: `llm` (`127.0.0.1:8091`,
+  4 vCPU), `web` (`127.0.0.1:8092`, token `SENTINEL_WEB_TOKEN`), plus embeddings and qdrant. Model files:
+  `/unified/user/cj/ai_agent/sentinel_models/` (outside the repo). Chat page from another machine:
+  `ssh -L 8092:127.0.0.1:8092 unified@10.168.50.40`, then `http://localhost:8092`.
+- Test ClickHouse: `clickhouse/setup_test_clickhouse.sh` (idempotent), `--seed normal|breach`, `--stop`.
 - Test stacks (stop them when not testing; the host is shared): `docker compose --profile zabbix-test up -d`
   (Zabbix 7.0 web on `127.0.0.1:8081`), then `uv run python zabbix/setup_test_zabbix.py` (idempotent); fire a
   problem with `docker compose exec zabbix-agent touch /tmp/sentinel_trigger`, clear with `rm -f`.
@@ -86,18 +94,23 @@ tree, quick start and easy-to-miss rules. Top level:
 sentinel_agent_codebase/
 ├── src/sentinel/   cli, settings, log, db/, queue/, receiver/ (app, auth, body, schemas, routes),
 │                   handlers/ (incident_flow, zabbix_event, generic_event, notify_email), incidents/
-│                   (repository, storm_guard), notify/ (messages, smtp_mail), worker/ (main, registry)
-├── tests/          unit/, integration/ (needs MariaDB), fixtures/ (real Zabbix payloads), helpers.py
+│                   (repository, storm_guard), notify/ (messages, smtp_mail), worker/ (main, registry),
+│                   handlers/ also clickhouse_check, index_incident; rules/, scheduler/, sources/
+│                   (clickhouse, zabbix_api), embeddings/, vectorstore/, llm/, chatbot/ (graph,
+│                   retrieval, memory, checkpointer), web/ (app, static/chat.html|js|css)
+├── tests/          unit/, integration/ (needs MariaDB; indexing and chatbot also Qdrant), fixtures/, helpers.py
 ├── migrations/     Alembic; versions/0001_queue_incidents.py, 0002_notification_digest_job.py
 ├── zabbix/         sentinel_webhook.js, setup_test_zabbix.py, media_type_sentinel.yaml (token placeholder)
+├── clickhouse/     setup_test_clickhouse.sh;  config/rules/  example.yaml
 └── Dockerfile, compose.yaml, compose.dev.yaml, pyproject.toml, uv.lock, .env.example
 ```
-Files still to create: [docs/architecture/code-layout.md](docs/architecture/code-layout.md).
+New files are planned in [docs/architecture/code-layout.md](docs/architecture/code-layout.md).
 
 ## 7. Design rules
 The only UI is the phase 4 chat page ([D17](docs/decisions/d17-email-warnings-web-chat.md)): one plain HTML
-page, no front-end framework, no build step, answers shown as text and never as HTML. Its access rules wait
-on open question 8.
+page with external JS and CSS under a strict CSP, no front-end framework, no build step, answers shown with
+`textContent` and never as HTML. Access: [D22](docs/decisions/d22-chat-access.md), provisional until open
+question 8 is answered.
 
 ## 8. KB directory map
 ```
@@ -117,8 +130,8 @@ sentinel_agent_kb/
     │   ├── metrics-monitoring.md
     │   └── ai-chatbot.md
     ├── decisions/
-    │   ├── README.md         D1..D17 lookup and open questions
-    │   └── d1-..d17-*.md     one decision per file
+    │   ├── README.md         D1..D22 lookup and open questions
+    │   └── d1-..d22-*.md     one decision per file
     ├── reference/
     │   ├── index.md
     │   ├── proposal.md       the project proposal (only copy)
@@ -143,8 +156,8 @@ sentinel_agent_kb/
 | Goals, phases, interfaces, behaviour rules | `handlers/incident_flow.py`, `handlers/notify_email.py` | [architecture/design.md](docs/architecture/design.md) |
 | Which file to create where | n/a | [architecture/code-layout.md](docs/architecture/code-layout.md) |
 | MariaDB tables | `src/sentinel/db/tables.py` | [reference/database-schema.md](docs/reference/database-schema.md) |
-| Problem detection, Zabbix and ClickHouse sources | `receiver/schemas.py`, `zabbix/` | [concepts/metrics-monitoring.md](docs/concepts/metrics-monitoring.md) |
-| Chatbot, RAG, embeddings, Qdrant | not yet | [concepts/ai-chatbot.md](docs/concepts/ai-chatbot.md) |
+| Problem detection, Zabbix and ClickHouse sources | `receiver/schemas.py`, `zabbix/`, `handlers/clickhouse_check.py`, `config/rules/` | [concepts/metrics-monitoring.md](docs/concepts/metrics-monitoring.md) |
+| Chatbot, RAG, embeddings, Qdrant | `chatbot/graph.py`, `handlers/index_incident.py`, `web/app.py` | [concepts/ai-chatbot.md](docs/concepts/ai-chatbot.md) |
 | Why a technology was chosen | n/a | [decisions/README.md](docs/decisions/README.md) |
 | Coding rules, definition of done | n/a | [development/index.md](docs/development/index.md) |
 | Next work, blocked work | n/a | [development/backlog/index.md](docs/development/backlog/index.md) |

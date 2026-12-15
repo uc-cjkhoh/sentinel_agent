@@ -1,10 +1,10 @@
 ---
 components: []
-status: phases 1-3 built; phase 4 planned
+status: built (phases 1-4)
 ---
 # Design
 
-**Phases 1-3 built (receiver, worker, emails, ClickHouse checks, incident memory); phase 4 planned.** The reference for whoever builds Sentinel Agent. Big picture:
+**All phases built (receiver, worker, emails, ClickHouse checks, incident memory, chatbot page).** The reference for whoever builds Sentinel Agent. Big picture:
 [overview.md](overview.md). Files to create: [code-layout.md](code-layout.md). Tables:
 [../reference/database-schema.md](../reference/database-schema.md). Items marked *(builder's call)* were
 chosen while designing and can be changed without asking. Everything else was decided by the user or comes
@@ -67,8 +67,8 @@ dropped because its chatbot needed a route in from the internet, Azure registrat
 | 3. ClickHouse checks and incident memory | Scheduler, threshold rule files, ClickHouse source, embedding service, Qdrant indexer (incident records only), test ClickHouse in `clickhouse-testenv` ([D16](../decisions/d16-clickhouse-testenv.md)) | A rule breach sends a warning email; every incident is searchable in Qdrant |
 | 4. Chatbot | LLM runtime, LangGraph chatbot, web chat page, checkpointer, long-term memory | A user asks about a warning on the chat page and gets an answer based on the stored history |
 
-Phase 4 needs open question 8 (who may open the chat page, and how users are identified) answered before
-the chat page is built.
+Phase 4 was built with a provisional answer to open question 8 ([D22](../decisions/d22-chat-access.md)):
+the page is reachable on the testbed only, behind a shared token.
 
 ## Parts
 | Part | Command | Phase | Job |
@@ -126,9 +126,11 @@ time in UTC and a link back to Zabbix. The `Message-ID` is fixed per incident an
 email is a reply to the problem email (`In-Reply-To`, `References`), so mail clients group them.
 
 **User to chat page** (phase 4). `sentinel web` serves `GET /` (one HTML page with a little plain
-JavaScript) and `POST /api/chat` (question in, answer out, JSON). The question is checked (length, plain
-text) before it reaches the prompt; the page shows the answer as text, never as HTML. Access and user
-identity follow open question 8.
+JavaScript, external `chat.js` and `chat.css` under a strict CSP) and `POST /api/chat`
+(`{conversation_id, user, question}` in, `{answer, incident_ids}` out). The token header, body size, question
+(plain text, 1-2000 characters), busy lock and per-user rate limit are checked before the question reaches the
+prompt; the page shows the answer with `textContent`, never as HTML. Access and user identity:
+[D22](../decisions/d22-chat-access.md) (provisional).
 
 **App to model services.** Plain HTTP calls to OpenAI-compatible endpoints for embeddings and the LLM, so
 swapping llama.cpp for vLLM later is only a settings change.
@@ -157,6 +159,8 @@ swapping llama.cpp for vLLM later is only a settings change.
   value changes nothing. Details: [metrics-monitoring.md](../concepts/metrics-monitoring.md#clickhouse-rules).
 - **Incident memory:** every incident change queues `index_incident` on lane `slow`. Details:
   [ai-chatbot.md](../concepts/ai-chatbot.md#incident-memory-built).
+- **Chatbot:** questions, notes, prompts and limits as in [ai-chatbot.md](../concepts/ai-chatbot.md#how-a-question-is-answered-built);
+  access as in [D22](../decisions/d22-chat-access.md). Exactly one `web` process.
 - **Known limits from the phase 3 review** *(not fixed)*: a renamed or deleted ClickHouse rule leaves the
   incident it opened open for ever; with more than one `slow` worker, two index jobs for one incident can land
   out of order (run exactly one `worker-slow`).

@@ -28,10 +28,10 @@ and decisions [D1-D17](../../../decisions/README.md).
 | 1. Foundations | [phase-1-foundations.md](phase-1-foundations.md) | done; merged into `main`, tag `v0.1.0` |
 | 2. Zabbix to email | [phase-2-zabbix-to-email.md](phase-2-zabbix-to-email.md) | done; merged into `main`, tag `v0.2.0`; only the real-relay check is left (open question 9) |
 | 3. ClickHouse checks and incident memory | [phase-3-checks-and-memory.md](phase-3-checks-and-memory.md) | done; merged into `main`, tag `v0.3.0`; production ClickHouse waits on open question 4 |
-| 4. Chatbot | [phase-4-chatbot.md](phase-4-chatbot.md) | task level; chat page waits on open question 8 |
+| 4. Chatbot | [phase-4-chatbot.md](phase-4-chatbot.md) | done; merged into `main`, tag `v0.4.0`; access rules provisional (D22, open question 8) |
 
-Phases 3 and 4 depend on decisions made by measurement or by the user (open questions 1, 2, 6, 7, 8), so their
-tasks name the tests and interfaces but leave the step-by-step detail to be filled in when the phase starts.
+Phases 3 and 4 depended on open questions 1, 2, 6, 7 and 8; they were answered provisionally by measurement
+and builder's calls (D18-D22) during the unattended run and wait for the user's confirmation.
 
 ## Rules for every task
 - **Where things run.** `[testbed]` = shell on 10.168.50.40 over SSH, in

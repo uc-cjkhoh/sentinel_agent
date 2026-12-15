@@ -24,6 +24,6 @@ components: []
   - Phase 2 is tested against a Mailpit container that catches mail on the testbed *(builder's call)*, so
     building does not wait for the relay. Sending through the real relay is a separate check once its details
     are known.
-  - Who may open the chat page, and how a user is identified, is open (open question 8). The answer decides
-    how the chatbot's memory is scoped per user.
+  - Who may open the chat page, and how a user is identified, is open (open question 8). Built for now as
+    [D22](d22-chat-access.md) says: testbed only, shared token, declared user names.
   - Warnings and chats stay on our own servers and in the company's mailboxes.

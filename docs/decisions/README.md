@@ -28,23 +28,27 @@ gives reasons, so those files say "not stated" instead of guessing.
 | D16 | Test ClickHouse in the `clickhouse-testenv` image for phase 3 | [d16-clickhouse-testenv.md](d16-clickhouse-testenv.md) |
 | D17 | Warnings by email; chatbot on a small web page | [d17-email-warnings-web-chat.md](d17-email-warnings-web-chat.md) |
 | D18 | Qwen3-Embedding-4B at Q4_K_M in llama.cpp (provisional, builder's call) | [d18-embedding-model-size.md](d18-embedding-model-size.md) |
+| D19 | Qwen3-4B Q4_K_M as the chat model, 4 CPUs, thinking off (provisional) | [d19-chat-model.md](d19-chat-model.md) |
+| D20 | LangGraph checkpoints in SQLite on a volume (provisional) | [d20-checkpoint-storage.md](d20-checkpoint-storage.md) |
+| D21 | Long-term memory as explicit "remember" notes per user (provisional) | [d21-long-term-memory.md](d21-long-term-memory.md) |
+| D22 | Chat page behind a shared token, testbed only, one answer at a time (provisional) | [d22-chat-access.md](d22-chat-access.md) |
 
 ## Open questions
 Things the proposal leaves open. Each becomes a decision file once answered.
 
 1. ~~**Model size**~~: measured in phase 3; answered by [D18](d18-embedding-model-size.md) (provisional).
-2. **Chat model:** which LLM explains warnings? Only the embedding model is named.
+2. ~~**Chat model:**~~ provisionally answered by [D19](d19-chat-model.md); which LLM explains warnings? Only the embedding model is named.
 3. **MariaDB's other uses:** it holds the queue ([D10](d10-mariadb-queue.md)); does it also hold alert
     history, warning records, or the LangGraph checkpoints?
 4. **ClickHouse access:** it is a data source but not in the tech stack. The design uses `clickhouse-connect`
     with a read-only account; confirm for the production ClickHouse.
 5. **How Zabbix sends events:** the design uses a webhook media type by default
     ([design](../architecture/design.md#interfaces)); confirm.
-6. **Checkpoint storage:** where LangGraph checkpoints (short-term memory) are stored.
-7. **Long-term memory hookup:** how the chatbot reads and writes its long-term memory in Qdrant
+6. ~~**Checkpoint storage:**~~ provisionally answered by [D20](d20-checkpoint-storage.md); where LangGraph checkpoints (short-term memory) are stored.
+7. ~~**Long-term memory hookup:**~~ provisionally answered by [D21](d21-long-term-memory.md); how the chatbot reads and writes its long-term memory in Qdrant
     ([D9](d9-qdrant-long-term-memory.md)): a custom LangGraph store on top of Qdrant, or memory tools in the
     chatbot. What it remembers, and for whom (per user or per system), is also open.
-8. **Chat page access and user identity:** who may open the chat page ([D17](d17-email-warnings-web-chat.md)),
+8. ~~**Chat page access and user identity:**~~ provisionally answered by [D22](d22-chat-access.md); who may open the chat page ([D17](d17-email-warnings-web-chat.md)),
     whether it needs a login, and how a user is identified. This decides how long-term memory is scoped per
     user (question 7). It also needs a limit on questions per user and on questions answered at once, since
     the LLM runs on the CPU of the shared production host. Needed before phase 4 Task 4.3.

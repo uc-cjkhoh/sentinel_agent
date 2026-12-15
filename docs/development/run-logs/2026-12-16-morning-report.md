@@ -6,7 +6,22 @@ components: []
 Written during the unattended phase 2-4 build ([ledger](phase-2-4-ledger.md)). Updated as the work goes.
 
 ## Status
-Work in progress. Phases 2 and 3 are merged (`v0.2.0`, `v0.3.0`); phase 4 (chatbot) is being built.
+**All four phases are built, merged and tagged** on the testbed (`v0.2.0`, `v0.3.0`, `v0.4.0`), finished
+2026-12-15 18:30 (UTC+8). 237 tests pass. Each phase was signed off on the running stack and had a code
+review whose findings were fixed or recorded.
+
+What works on the testbed today:
+- **Warning emails** for Zabbix problems and other components' events: threaded problem and resolved emails,
+  flapping, storm digest. Delivered to the Mailpit test mailbox.
+- **ClickHouse threshold checks**: a breach email arrives about 30 s after the test data breaches; the
+  resolved email follows when it clears.
+- **Incident memory**: every incident is embedded into Qdrant with the Zabbix values around it.
+- **Chat page**: `ssh -L 8092:127.0.0.1:8092 unified@10.168.50.40`, open `http://localhost:8092`, sign in with
+  any name and `SENTINEL_WEB_TOKEN` from `.env`. Try "What happened with the api TPS today?". Answers take
+  10-50 s.
+
+What does not work yet: email through the company SMTP relay, checks against the production ClickHouse, and
+Zabbix values for production incidents (answers 1, 4 and 5 below).
 
 ## Decisions made without you (please confirm or change)
 1. **Merging and tagging without asking.** I read "no need to ask me any question" as permission to merge each
@@ -29,6 +44,15 @@ Work in progress. Phases 2 and 3 are merged (`v0.2.0`, `v0.3.0`); phase 4 (chatb
    `history.get`, `hostgroup.get`. Production Zabbix will need the same user and token (question 4 below).
 10. **Known limits left in phase 3** (from the code review): a renamed or deleted ClickHouse rule leaves the
     incident it opened open forever; run exactly one `worker-slow`.
+11. **Chat model ([D19](../../decisions/d19-chat-model.md)):** Qwen3-4B at Q4_K_M on 4 vCPUs, thinking off.
+    Qwen3-8B was 6 tokens/s and 8.5 GiB, too much next to the embedding model on this host.
+12. **Conversation state ([D20](../../decisions/d20-checkpoint-storage.md))** in SQLite on a volume, and
+    **long-term memory ([D21](../../decisions/d21-long-term-memory.md))** only for what a user explicitly
+    asks to be remembered, per user. Credential-like notes are refused.
+13. **Chat page access ([D22](../../decisions/d22-chat-access.md)):** testbed only (`127.0.0.1:8092`), one
+    shared token, user names typed on the page and not verified, one answer at a time, 10 questions per
+    user per 10 minutes.
+14. **CPU split:** embeddings went from 4 vCPUs to 3, so embeddings and the chat model together use 7 of the 8.
 
 ## Needs your answer
 1. **SMTP relay (open question 9):** host, port, login (if any), sender and recipients. Only the Mailpit test
@@ -42,7 +66,34 @@ Work in progress. Phases 2 and 3 are merged (`v0.2.0`, `v0.3.0`); phase 4 (chatb
    incident 5). Is that what you want, or should a reopened incident email again after some time?
 4. **Production ClickHouse and Zabbix API (open question 4):** connection details and read-only users. Checks
    ran only against the test ClickHouse; `scheduler` and `worker-checks` are stopped until then.
+5. **Production Zabbix API user:** may I create a read-only API user and token on the production Zabbix
+   (role limited to `trigger.get`, `history.get`, `hostgroup.get`), or will you? Until then incidents are
+   indexed without their Zabbix values.
+6. **Chat page users (open question 8):** who should open the chat page, and how should they sign in? Today
+   it is reachable only through an SSH tunnel.
+7. **Unused model files** in `/unified/user/cj/ai_agent/sentinel_models/` (about 11 GB: Qwen3-8B,
+   Qwen3-1.7B, Qwen3-Embedding-0.6B and 4B-Q8_0) were downloaded for measuring. May I delete them? I left
+   them in case you want to compare.
 
 ## Errors not solved
+None open. Two smaller limits are known and recorded in the docs:
+- The 4B chat model sometimes states details wrongly. Once it said "All times are in Malaysia time" while
+  showing UTC times.
+- A renamed or deleted ClickHouse rule leaves its open incident open.
+
+Two slips on my side, both caught and fixed the same evening:
+- Commit `202a88b` went in with one test failing: piping pytest through `tail` hid the failure.
+- Commit `e9150fe` claimed a fix whose edit had not applied. It was amended to `89797ab` before anything
+  else was built on it.
+
+Checks now run with `pipefail`.
 
 ## Containers left running / stopped
+Running (needed by the system): `sentinel-mariadb-1`, `sentinel-receiver-1`, `sentinel-worker-alerts-1`,
+`sentinel-worker-slow-1`, `sentinel-embeddings-1`, `sentinel-qdrant-1`, `sentinel-llm-1`, `sentinel-web-1`.
+Together they use about 8.5 GiB of the 15.4 GiB and up to 7 vCPUs while answering. To free the host:
+`docker compose --profile chat stop llm web`.
+
+Stopped (test stacks): test Zabbix (`zabbix-*`), Mailpit, `sentinel-clickhouse-test`, `scheduler`,
+`worker-checks`. The temporary Playwright image used for the browser test was removed. My helper scripts are
+in `/tmp/sentinel-cj-tools/` on the testbed and can be deleted.

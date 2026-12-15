@@ -85,5 +85,22 @@ Times are the KB machine's clock. Evidence is pasted under each step.
   not a fair number); Qwen3-4B Q4_K_M 10.2 tok/s, 558-token prompt 64 tok/s, 16.9 s, RSS 5.24 GiB; Qwen3-1.7B Q8_0
   14.9 tok/s, 11.1 s, 2.71 GiB. Next: fair 8B rerun and the deployed CPU split.
 
+- **4.0 decisions:** fair reruns (quiet host, ctx 4096, `--reasoning off`): 8B 6.1 tok/s, 26.6 s, 8.45 GiB (ruled
+  out on memory); 4B at 4 threads 22.4 s, 24.1 s with an embedding running alongside. D19-D22 written (provisional).
+- **4.1-4.3** `202a88b`: llm client, chatbot graph, memory, checkpointer, web app and page, compose `llm`/`web`.
+  Committed with one racy test failing (tail hid the exit code); fixed in `d98e84e`; `pipefail` from then on.
+- **Live tuning:** answers did not cite ids and read a 10-minute rule window as the duration -> prompt asks
+  for "Incident #N:" first, index text says how long it lasted (`4856644`); follow-ups lost context ->
+  cited incidents carried over (`89797ab`, amended from `e9150fe`, whose edit had silently not applied).
+- **Phase 4 cold review:** 8 findings. Fixed (`f161caa`): refused credential checkpointed and sent to the model
+  in later turns; credential pattern gaps and URL false positive; context overflow; busy used up the rate
+  limit; limiter growth; "Remember ...?" questions; web default host. Recorded: checkpoints never pruned, web
+  gets the whole `.env`, lock released on cancellation at shutdown.
+- **Headless Chromium** (temporary Playwright image, removed after): found `crypto.randomUUID` missing on plain
+  HTTP -> every question 422; fixed (`f161caa`); then sign-in, answer, XSS text, new conversation, no console errors.
+- **Phase 4 sign-off** live: #18 answered with values and duration, follow-up, no-match, per-user note used in a
+  new conversation and not for another user, credential refused, injection attempt harmless, 429 busy, 401.
+- **Phase 4 merged** `91aa73a`, tag `v0.4.0`, 237 tests; code README `f2990a0`.
+
 ## In flight
-- Phase 4.
+- Nothing. Final advisor review, then the report.
