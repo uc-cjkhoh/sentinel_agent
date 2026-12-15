@@ -78,7 +78,7 @@ on open question 8.
 sentinel_agent_kb/
 ├── README.md                 entry point
 ├── CLAUDE.md                 this index (the only copy of this tree)
-├── CHANGELOG.md              pointer to the generated change log
+├── CHANGELOG.md              change log (hand-written until the generator hook exists)
 └── docs/
     ├── README.md             docs index
     ├── architecture/

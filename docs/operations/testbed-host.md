@@ -28,6 +28,7 @@ Login details are kept outside the KB; never write them here.
 | MariaDB, Zabbix, ClickHouse services | None running; only SSH (22) is listening |
 | Existing images | `clickhouse-testenv:almalinux9-systemd` (AlmaLinux 9 + systemd + SSH, no ClickHouse inside; used by [D16](../decisions/d16-clickhouse-testenv.md)), no containers |
 | Account | `unified` has sudo (group `wheel`) |
+| Clock | Time zone America/New_York (EST, UTC-5), synchronised; git and log times there are EST |
 | Code folder | `/unified/user/cj/ai_agent/sentinel_agent_codebase/`, uv package `sentinel`, local git repo on branch `main` (phase 0, 2026-12-15) |
 
 ## Outbound HTTPS
