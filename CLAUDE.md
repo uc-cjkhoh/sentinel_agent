@@ -20,7 +20,8 @@
 
 ## 3. Golden rules
 Full text: [docs/development/coding-standards.md](docs/development/coding-standards.md).
-- Every server change: read-only access to data sources by default (Zabbix, ClickHouse, MariaDB).
+- Every server change: read-only access to data sources by default (Zabbix, ClickHouse, monitored
+  databases). MariaDB is Sentinel Agent's own store (queue, D10).
 - Every server change: validate and bind anything external before it reaches a query, command or prompt.
 - Every server change: secrets only in `docs/operations/credentials.local.md` or a secret store, never in
   code, logs, prompts sent to the LLM, or docs.
@@ -64,8 +65,8 @@ sentinel_agent_kb/
     │   ├── metrics-monitoring.md
     │   └── ai-chatbot.md
     ├── decisions/
-    │   ├── README.md         D1..D9 lookup and open questions
-    │   └── d1-..d9-*.md      one decision per file
+    │   ├── README.md         D1..D10 lookup and open questions
+    │   └── d1-..d10-*.md     one decision per file
     ├── reference/
     │   ├── index.md
     │   ├── proposal.md       verbatim copy of the proposal
