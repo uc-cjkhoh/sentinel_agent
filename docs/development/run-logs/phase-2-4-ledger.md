@@ -102,5 +102,14 @@ Times are the KB machine's clock. Evidence is pasted under each step.
   new conversation and not for another user, credential refused, injection attempt harmless, 429 busy, 401.
 - **Phase 4 merged** `91aa73a`, tag `v0.4.0`, 237 tests; code README `f2990a0`.
 
+- **Final end-to-end run on `v0.4.0`** (advisor: the alert path had changed since the phase 2 sign-off): Zabbix
+  problem 30 s, resolved 17 s (incident 19); ClickHouse breach 23 s, resolved 53 s (incident 20, key
+  `clickhouse:api_tps_low:api`); both indexed in seconds; the chatbot answered about #19 and #20; 0 dead; 0
+  error lines in every container's log since the run started.
+- **Trend rule** `d80eb66` (committed on `main` directly, small change): `api_tps_drop`, breach email 16 s,
+  resolved email (incident 21). Second breach reopened incident 20 inside the 5-minute flap window (no email),
+  as designed. Test stacks stopped.
+- **Proposal checked line by line** (table in the morning report); stale KB lines fixed.
+
 ## In flight
-- Nothing. Final advisor review, then the report.
+- Nothing.

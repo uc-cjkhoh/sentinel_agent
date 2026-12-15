@@ -23,14 +23,13 @@ Decisions D18-D22 were made by the builder and wait for confirmation. The design
 | [docs/architecture/overview.md](docs/architecture/overview.md) | The parts and how data moves between them |
 | [docs/architecture/design.md](docs/architecture/design.md) | Full design and the build phases |
 | [docs/concepts/index.md](docs/concepts/index.md) | The two features: metrics monitoring and the AI chatbot |
-| [docs/decisions/README.md](docs/decisions/README.md) | Technology decisions D1..D17 and open questions |
+| [docs/decisions/README.md](docs/decisions/README.md) | Technology decisions D1..D22 and open questions |
 | [docs/development/backlog/index.md](docs/development/backlog/index.md) | What to do next |
 | [docs/README.md](docs/README.md) | Full docs index |
 
 ## What it is not
-- Not working yet: ClickHouse checks and incident memory (phase 3), the chatbot (phase 4).
 - Not a replacement for Zabbix: Zabbix collects server and application metrics, and Sentinel Agent reads them.
 - Not a cloud AI service: the language model runs on our own server, with llama.cpp
   ([D6](docs/decisions/d6-llm-runtime.md)).
-- Not a dashboard: users get warnings by email, and later ask the chatbot on one small web page
+- Not a dashboard: users get warnings by email and ask the chatbot on one small web page
   ([D17](docs/decisions/d17-email-warnings-web-chat.md)).

@@ -19,7 +19,7 @@ httpx, pytest, ruff, mypy, MariaDB 12.3, Zabbix 7.0 (test), ClickHouse (test), Q
 
 **Spec:** [../../../architecture/design.md](../../../architecture/design.md), with
 [code-layout.md](../../../architecture/code-layout.md), [database-schema.md](../../../reference/database-schema.md)
-and decisions [D1-D17](../../../decisions/README.md).
+and decisions [D1-D22](../../../decisions/README.md).
 
 ## Phase files
 | Phase | File | Status |

@@ -5,7 +5,7 @@ components: []
 
 | Term | Meaning here |
 |---|---|
-| Anomaly | A metric value or data trend outside what is expected; the reason for a warning. Phase 3 uses fixed thresholds; trend detection comes later. |
+| Anomaly | A metric value or data trend outside what is expected; the reason for a warning. ClickHouse rules compare one number with a threshold; the number can itself be a trend (example rule `api_tps_drop`: the last 10 minutes against the 20 before). |
 | Warning / alert | The message Sentinel Agent sends a user about a critical application, module or server state. |
 | Chat page | The one web page, served by `sentinel web` in phase 4, where users ask the chatbot (D17). |
 | Mailpit | A test mail server in the compose profile `mail-test`; it catches every email so tests never reach real mailboxes. |

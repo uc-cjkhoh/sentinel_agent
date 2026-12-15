@@ -37,7 +37,7 @@ Login details are kept outside the KB; never write them here.
 | Existing images | `clickhouse-testenv:almalinux9-systemd` (AlmaLinux 9 + systemd + SSH, no ClickHouse inside; used by [D16](../decisions/d16-clickhouse-testenv.md); systemd boots with `--cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw`, no `--privileged`, cgroup v2), `mariadb:12.3`, `mariadb:11.4` (pulled, unused), `sentinel-app` (built from the repo), `zabbix/zabbix-{server-mysql,web-nginx-mysql,agent2}:7.0-alpine-latest`, `axllent/mailpit:v1.35.1`, `qdrant/qdrant:latest`, `ghcr.io/ggml-org/llama.cpp:server` |
 | Account | `unified` has sudo (group `wheel`) |
 | Clock | Time zone America/New_York (EST, UTC-5), synchronised; git and log times there are EST |
-| Code folder | `/unified/user/cj/ai_agent/sentinel_agent_codebase/`, uv package `sentinel`, local git repo on `main`, tags `v0.1.0`-`v0.3.0` |
+| Code folder | `/unified/user/cj/ai_agent/sentinel_agent_codebase/`, uv package `sentinel`, local git repo on `main`, tags `v0.1.0`-`v0.4.0` |
 
 ## Outbound HTTPS
 Reachable: astral.sh, ghcr.io, pypi.org, download.docker.com, huggingface.co, login.microsoftonline.com,

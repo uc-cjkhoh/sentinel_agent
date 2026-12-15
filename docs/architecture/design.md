@@ -12,7 +12,7 @@ from the proposal.
 
 ## Purpose
 Operations staff should find out quickly, by email, when an application, module or server is in a
-critical state. Later they should be able to ask a chatbot running on our own server why it happened. Zabbix
+critical state, and can ask a chatbot running on our own server why it happened. Zabbix
 already finds most problems. Sentinel Agent turns them into clear warnings with no repeats, adds checks on
 database data that Zabbix does not cover, and keeps a history of incidents for the chatbot.
 

@@ -67,7 +67,7 @@ The reasons for each choice are in [../decisions/README.md](../decisions/README.
 | Other components | send requests to | Receiver | |
 | Receiver | enqueues messages on | Message queue | One row per message in a MariaDB jobs table, duplicates dropped by source key ([D10](../decisions/d10-mariadb-queue.md)) |
 | Worker | claims and completes jobs in | Message queue | `SELECT ... FOR UPDATE SKIP LOCKED`; retries with growing waits, `dead` after 8 tries ([D10](../decisions/d10-mariadb-queue.md)) |
-| Worker | reads metrics from | Zabbix | Read-only API token, item values around each incident (phase 3) |
+| Worker | reads metrics from | Zabbix | Read-only API token, item values around each incident (built against the test Zabbix; production token: open question 4) |
 | Worker | reads data from | ClickHouse | `clickhouse-connect` as a read-only user, limits in its server profile; tested on the test ClickHouse (production: open question 4) |
 | Worker | reads / writes | MariaDB | Uses beyond the queue still open (open question 3) |
 | Worker | writes incident context (embedded) to | Qdrant | Built: collection `incident_context`, one point per incident; runbooks later |

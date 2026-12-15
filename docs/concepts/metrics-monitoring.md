@@ -28,7 +28,7 @@ or server is in a critical state.
 
 ## ClickHouse rules
 A rule file (`config/rules/example.yaml`, setting `SENTINEL_RULES_FILE`, mounted read-only into the containers)
-lists rules: `id`, `description`, `query` (one `SELECT` returning one number; no `;` or comments), `interval_s`
+lists rules (`api_tps_low`, a fixed threshold, and `api_tps_drop`, a trend: last 10 minutes against the 20 before): `id`, `description`, `query` (one `SELECT` returning one number; no `;` or comments), `interval_s`
 (at least 60), `comparison` (`lt`, `le`, `gt`, `ge`), `threshold`, `severity`, `subject`. A breach opens an
 incident (`source` `clickhouse`, `trigger_key` `clickhouse:<rule id>:<subject>`) unless one is open; the next value that is
 not a breach resolves it; no value (no rows, NULL, NaN) changes nothing. Flapping and emails follow the same
@@ -41,7 +41,11 @@ firing and clearing three times inside 5 minutes sends one pair of emails (`flap
 while the worker was stopped is emailed once after restart; 12 events in a burst send 10 emails and one
 digest of the rest; stopping the receiver raises the Zabbix self-monitoring problem within 3 minutes; a
 recovery for a problem Sentinel never saw sends nothing. ClickHouse: seeding a breach sent the High
-email 27 s later; seeding normal values sent the resolved email.
+email 27 s later; seeding normal values sent the resolved email. The trend rule `api_tps_drop` (TPS below half
+its level in the 20 minutes before) sent its breach email 16 s after the data dropped and its resolved email
+after recovery. Final end-to-end run on `v0.4.0`: Zabbix problem and resolved emails (incident 19), ClickHouse
+breach and resolved emails (incident 20), all indexed, the chatbot answered about #19 and #20, no errors in
+any container log.
 
 ## Not yet seen
 - Delivery through the company SMTP relay (open question 9): only Mailpit has received mail so far.

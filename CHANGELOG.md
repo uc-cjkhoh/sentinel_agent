@@ -8,6 +8,7 @@ KB commits are in this repo. Times are UTC+8; the testbed's clock is on America/
 ## 2026-12-15
 | Time | Change | Commits |
 |---|---|---|
+| 18:36-18:50 | Final end-to-end run on `v0.4.0` (Zabbix and ClickHouse alerts, emails, indexing, chat; no errors); example trend rule `api_tps_drop`, live-tested; proposal checked line by line in the morning report; stale KB lines fixed | code `d80eb66`; KB this commit |
 | 18:35 | KB: all four phases described as current state (concepts, design, overview, CLAUDE.md, README, host, plan); D18-D22 recorded as provisional; blocked items and morning report | KB this commit |
 | 18:29-18:30 | **Phase 4 merged into `main`, tag `v0.4.0`** (237 tests); code README for phases 3-4 | code `91aa73a`, `f2990a0` |
 | 18:08-18:25 | Phase 4 review and live fixes: a refused credential is never checkpointed or sent to the model; wider credential pattern (pw, passcode, login, AWS keys, P@ssw0rd-style), URLs allowed; questions starting with "Remember ...?" are answered; prompt length bounded; busy checked before the rate limit; `sentinel web` binds 127.0.0.1 by default; the page's conversation id works on plain HTTP (it failed in headless Chromium); answers cite incident ids; incident text says how long it lasted; follow-ups keep their incidents | code `4856644`, `89797ab`, `f161caa`, `d98e84e` |

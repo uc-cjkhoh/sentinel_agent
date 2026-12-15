@@ -7,7 +7,8 @@ Written during the unattended phase 2-4 build ([ledger](phase-2-4-ledger.md)). U
 
 ## Status
 **All four phases are built, merged and tagged** on the testbed (`v0.2.0`, `v0.3.0`, `v0.4.0`), finished
-2026-12-15 18:30 (UTC+8). 237 tests pass. Each phase was signed off on the running stack and had a code
+2026-12-15 18:30 (UTC+8), with a trend-rule example added at 18:41. 238 tests pass. A final end-to-end run on
+the finished code (Zabbix and ClickHouse alerts, emails, indexing, chat) passed with no errors in any log. Each phase was signed off on the running stack and had a code
 review whose findings were fixed or recorded.
 
 What works on the testbed today:
@@ -22,6 +23,36 @@ What works on the testbed today:
 
 What does not work yet: email through the company SMTP relay, checks against the production ClickHouse, and
 Zabbix values for production incidents (answers 1, 4 and 5 below).
+
+## The proposal, line by line
+| Proposal item | State | Evidence |
+|---|---|---|
+| Monitoring: ClickHouse data, anomaly | Built, tested on the test ClickHouse | Rule `api_tps_low` (fixed threshold): breach email 23-27 s after the data, resolved email threaded |
+| Monitoring: ClickHouse data, trending | Built, tested | Rule `api_tps_drop` (last 10 min below half of the 20 min before): breach email 16 s, resolved email |
+| Monitoring: Zabbix application and OS resource use, TPS | Built, tested on the test Zabbix 7.0 | Any Zabbix trigger reaches Sentinel through the webhook media type: problem email in 30 s, resolved email threaded, flapping, storm digest. Which production triggers to send is set in the Zabbix action |
+| Warning users | Built; Mailpit only | Company SMTP relay unknown (answer 1) |
+| AI chatbot explaining warnings from Qdrant | Built, tested | Answers about incidents #18-#20 with values, durations and Zabbix history, 10-50 s |
+| Embedding model Qwen3-Embedding-4B | Built | Q4_K_M in llama.cpp (D18) |
+| Qdrant vector store | Built | `incident_context`, `chat_memory` |
+| LangGraph checkpoints | Built | `SqliteSaver` (D20); follow-up questions use the conversation |
+| RAG with LangChain and LangGraph | Built | LangGraph graph, `langchain-core` |
+| FastAPI | Built | Receiver (`:8080`) and chat page (`127.0.0.1:8092`) |
+| llama.cpp on CPU | Built | Embeddings and chat model (D19); vLLM only if a GPU appears |
+| MariaDB 12.3 LTS | Built | Queue, incidents, notifications (12.3.4) |
+| Python 3.14 | Built | CPython 3.14.11 via uv |
+| Receiver, message queue, worker | Built | Webhooks and `/events` queued in MariaDB; workers on lanes alerts, checks and slow; dead jobs 0 |
+| Microsoft Teams (later replaced) | Replaced | Email and a web page instead (your decision D17) |
+| To-do: investigate the host's spec | Done | `docs/operations/testbed-host.md` |
+
+## Test data in the live system (your call)
+- Every incident in MariaDB and Qdrant (#2-#21) is test data from the sign-offs. The storm-test incidents
+  #6-#17 never resolved, so the chatbot reports some of them as "Still open". A question like "what is open?"
+  will list them.
+- User name `cj` on the chat page has a note I saved while testing: "I want all times in Malaysia time
+  (UTC+8)". If you sign in as `cj`, answers will follow it.
+- The chat checkpoint file holds my test conversations, including a prompt-injection test.
+- May I clear these, or will you? Clearing means: delete the incidents, notifications and jobs rows and the
+  two Qdrant collections, and remove the chat volume. I have not deleted anything.
 
 ## Decisions made without you (please confirm or change)
 1. **Merging and tagging without asking.** I read "no need to ask me any question" as permission to merge each
