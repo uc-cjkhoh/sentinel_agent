@@ -1,11 +1,12 @@
 ---
 components: []
-status: message queue and its tables built (phase 1); everything else planned
+status: receiver, queue, worker and email warnings built (phases 1-2); the rest planned
 ---
 # Architecture overview
 
-Based on [the proposal](../reference/proposal.md). Built so far: the message queue (MariaDB jobs table) and
-the relational store. Every other part is planned.
+Based on [the proposal](../reference/proposal.md). Built so far: the receiver, the message queue (MariaDB jobs
+table), the worker, and warning emails for Zabbix and generic events. ClickHouse checks, Qdrant, embeddings and
+the chatbot are planned.
 The reasons for each choice are in [../decisions/README.md](../decisions/README.md).
 
 ## Components
@@ -25,7 +26,7 @@ The reasons for each choice are in [../decisions/README.md](../decisions/README.
 
 ## Relationships
 ```
- +------------------+   sends alerts (method open)   +-----------+       requests        +------------------+
+ +------------------+   sends alerts (webhook)       +-----------+       requests        +------------------+
  |      Zabbix      |------------------------------->| Receiver  |<----------------------| Other components |
  +------------------+                                | (FastAPI) |                       +------------------+
           ^                                          +-----------+
@@ -62,7 +63,7 @@ The reasons for each choice are in [../decisions/README.md](../decisions/README.
 
 | From | Relationship | To | Status |
 |---|---|---|---|
-| Zabbix | sends alerts to | Receiver | Webhook media type by default (open question 5) |
+| Zabbix | sends alerts to | Receiver | Webhook media type, built and tested on the test Zabbix (open question 5 asks to confirm it for production) |
 | Other components | send requests to | Receiver | |
 | Receiver | enqueues messages on | Message queue | One row per message in a MariaDB jobs table, duplicates dropped by source key ([D10](../decisions/d10-mariadb-queue.md)) |
 | Worker | claims and completes jobs in | Message queue | `SELECT ... FOR UPDATE SKIP LOCKED`; retries with growing waits, `dead` after 8 tries ([D10](../decisions/d10-mariadb-queue.md)) |
@@ -70,7 +71,7 @@ The reasons for each choice are in [../decisions/README.md](../decisions/README.
 | Worker | reads data from | ClickHouse | Access method open |
 | Worker | reads / writes | MariaDB | Uses beyond the queue still open (open question 3) |
 | Worker | writes incident context (embedded) to | Qdrant | Phase 3 stores incident records only; runbooks later |
-| Worker | warns | User | Email through the SMTP relay ([D17](../decisions/d17-email-warnings-web-chat.md)) |
+| Worker | warns | User | Email through SMTP ([D17](../decisions/d17-email-warnings-web-chat.md)); built, tested with Mailpit; company relay open (question 9) |
 | User | asks | Chatbot | Chat page, phase 4 ([D17](../decisions/d17-email-warnings-web-chat.md)); access open (open question 8) |
 | Chatbot | retrieves context from | Qdrant | |
 | Chatbot | reads and writes long-term memory in | Qdrant | [D9](../decisions/d9-qdrant-long-term-memory.md); how it connects is open |

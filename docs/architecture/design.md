@@ -1,10 +1,10 @@
 ---
 components: []
-status: phase 1 built; phases 2-4 planned
+status: phases 1-2 built; phases 3-4 planned
 ---
 # Design
 
-**Phase 1 built; phases 2-4 planned.** The reference for whoever builds Sentinel Agent. Big picture:
+**Phases 1-2 built (receiver, worker, emails); phases 3-4 planned.** The reference for whoever builds Sentinel Agent. Big picture:
 [overview.md](overview.md). Files to create: [code-layout.md](code-layout.md). Tables:
 [../reference/database-schema.md](../reference/database-schema.md). Items marked *(builder's call)* were
 chosen while designing and can be changed without asking. Everything else was decided by the user or comes
@@ -102,7 +102,16 @@ webhook media type (script in `zabbix/`) POSTs JSON to `POST /webhooks/zabbix` w
 `X-Sentinel-Token`. Fields: `event_id`, `problem_event_id` (for a recovery, the problem it closes), `event_value`
 (1 problem, 0 recovery), `trigger_id`, `severity`, `host`, `trigger_name`, `item_value`, `event_time`,
 `event_url`. The receiver drops repeats using the key
-`zabbix:<event_id>:<event_value>`.
+`zabbix:<event_id>:<event_value>`. In a recovery message Zabbix puts the problem's ID in `{EVENT.ID}` and the
+recovery's in `{EVENT.RECOVERY.ID}` (seen on Zabbix 7.0.32); the script treats an unresolved `{...}` macro as
+absent, so a resolved recovery ID marks a recovery. It shortens `host`, `trigger_name` and `item_value` to the
+receiver's limits (255, 512, 1024), since a 422 would lose the event. Setup: `uv run python
+zabbix/setup_test_zabbix.py` (idempotent); the exported media type `zabbix/media_type_sentinel.yaml` holds
+`<SENTINEL_ZABBIX_TOKEN>` in place of the token. The media type needs a message template per event kind, or
+Zabbix refuses to send ("No message defined for media type").
+
+Field limits: Zabbix IDs are 1-20 digits; `/events` `source` matches `^[a-z0-9_-]{1,32}$`, `source_event_id`
+and `subject` are at most 200 characters, so every key fits its 255-character column.
 
 **Other components to receiver.** `POST /events` with `X-Sentinel-Token`, body `source`, `source_event_id`,
 `status` (problem/recovery), `severity`, `subject`, `detail`, `occurred_at`. Same checks and the same repeat rule.
@@ -127,12 +136,24 @@ swapping llama.cpp for vLLM later is only a settings change.
 ## Behaviour rules
 - **Severity filter:** only events at or above `SENTINEL_MIN_SEVERITY` (default: High) send an email; all events
   are still stored.
-- **Storm guard** *(builder's call)*: if more than `SENTINEL_STORM_LIMIT` emails (default 10) would go out
-  within `SENTINEL_STORM_WINDOW` (default 5 minutes), the rest are held and sent as one summary email at the end
-  of the window. The summary is a queued `notify_digest` job, so only one goes out per window.
+- **Storm guard** *(builder's call)*: at most `SENTINEL_STORM_LIMIT` emails (default 10) go out within any
+  `SENTINEL_STORM_WINDOW_S` (default 300 s); the rest are held and sent as one summary email. Windows are fixed
+  time slots (epoch seconds divided by the window); every hold in a slot shares one `notify_digest` job (dedup
+  key `digest:<slot end>`, due at the slot end). Rows sent inside a digest are marked with `digest_job_id` and
+  are not counted again; the digest itself counts as one email. A hold whose slot digest already ran or died
+  queues a fresh digest due at once, so no held email is left behind.
+- **One email of each kind per incident:** `notify_email` jobs carry the dedup key
+  `notify:<incident id>:<problem|resolved>`, so however often an incident flaps it sends at most one problem and
+  one resolved email. A resolved email is queued only when a problem email was queued for that incident.
 - **Flapping** (a trigger that keeps firing and clearing) *(builder's call)*: Zabbix gives each new firing a
   new event ID, so incidents also carry a `trigger_key` (`zabbix:<trigger_id>`). A problem whose trigger resolved within the storm window reopens
-  that incident (`flap_count` + 1) and sends no new email; after the window it opens a new incident.
+  that incident (`flap_count` + 1) and sends no new email; after the window it opens a new incident. The
+  reopened incident adds the new event ID to `detail.event_ids`, so that event's recovery finds it.
+- **Recovery with no incident** (Sentinel was down, the problem was filtered out, or the problem job is still
+  waiting for a retry): a resolved placeholder incident is recorded (`detail.recovery_only = true`) and no email
+  is sent. If the problem job runs later, it is a repeat and does nothing.
+- **One `alerts` worker** *(builder's call)*: the storm count and a flap reopen are read-then-write without a
+  lock, so compose runs exactly one `worker-alerts`. Scaling it out needs a lock first.
 - **Retries:** wait 10 s, then double the wait each time up to 10 minutes; `dead` after 8 tries. A try is
   counted when a worker takes the job, so a job whose worker keeps dying also ends `dead`. Dead jobs are
   counted on `/healthz/queue`.
@@ -185,7 +206,7 @@ against a fake first.
   and restarted with Compose.
 - MariaDB runs as the `mariadb:12.3` compose service; the host has no MariaDB of its own.
 - Profile `zabbix-test` runs the test Zabbix (D15); profile `mail-test` runs Mailpit, which catches mail
-  and shows it on `127.0.0.1:8025` (image tag *unverified*). Stop both when not testing, because the same host runs
+  and shows it on `127.0.0.1:8025` (`axllent/mailpit:v1.35.1`; API `GET /api/v1/messages`). Stop both when not testing, because the same host runs
   production.
 
 ## Left to the builder

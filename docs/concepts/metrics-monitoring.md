@@ -1,33 +1,37 @@
 ---
-components: []
-status: proposed, not built
+components: [receiver, worker, handlers, incidents, notify]
+status: Zabbix and generic events to email built (phase 2); ClickHouse checks planned (phase 3)
 ---
 # Critical metrics monitoring
 
-**Planned, not built.** Source: [proposal](../reference/proposal.md), feature 1.
+**Built for Zabbix and other components (phase 2); ClickHouse checks are phase 3.** Source:
+[proposal](../reference/proposal.md), feature 1. Rules in detail: [design](../architecture/design.md#behaviour-rules).
 
 ## What it does
-Spots unusual metric values from several data sources and warns users when an application, module or server
-is in a critical state.
+Spots unusual metric values from several data sources and warns users by email when an application, module
+or server is in a critical state.
 
 ## Data sources
-| Source | What is watched | Notes |
-|---|---|---|
-| Database data (e.g. ClickHouse) | Trends and unusual values in data a user chooses to watch | Which tables, which rules, and how we connect to ClickHouse are open |
-| Zabbix | Resource use per application | Collected by Zabbix ([D1](../decisions/d1-zabbix-monitoring.md)) |
-| Zabbix | Resource use per server | |
-| Zabbix | TPS (transactions per second) | |
+| Source | What is watched | How it reaches Sentinel | Status |
+|---|---|---|---|
+| Zabbix | Resource use per application and server, TPS | Zabbix webhook media type `zabbix/sentinel_webhook.js` POSTs to `/webhooks/zabbix` ([D1](../decisions/d1-zabbix-monitoring.md)) | Built; tested against the Dockerised Zabbix 7.0.32 ([D15](../decisions/d15-dockerised-test-zabbix.md)) |
+| Other components | Anything they detect themselves | `POST /events` (generic contract) | Built |
+| Database data (ClickHouse) | A value per rule compared with a fixed threshold | Scheduler queues `clickhouse_check` jobs | Phase 3 |
 
-## Detection
-Zabbix problems come from Zabbix's own triggers. ClickHouse checks in phase 3 compare a value with a fixed
-threshold per rule (user decision). Spotting trends and unusual patterns is a later backlog item.
+## How an event becomes an email
+1. The receiver checks the token and the body, adds one job (`zabbix_event` or `generic_event`), returns 202
+   (200 for a repeat).
+2. A worker on lane `alerts` opens, reopens or resolves an incident. Problems at or above
+   `SENTINEL_MIN_SEVERITY` (default High) queue one `notify_email` job; lower ones are only stored.
+3. The `notify_email` job applies the storm guard and sends a plain-text email through SMTP; a resolved email
+   replies to the problem email so mail clients thread them.
 
-## Warnings
-Users are warned by email through the company SMTP relay
-([D17](../decisions/d17-email-warnings-web-chat.md)); the rules for what gets sent (severity filter, storm guard) are in
-[../architecture/design.md](../architecture/design.md#behaviour-rules).
+## Seen working on the testbed
+Against the test Zabbix and the Mailpit test mailbox: problem and resolved emails, threaded; a trigger
+firing and clearing three times inside 5 minutes sends one pair of emails (`flap_count` 2); a problem raised
+while the worker was stopped is emailed once after restart; 12 events in a burst send 10 emails and one
+digest of the rest; stopping the receiver raises the Zabbix self-monitoring problem within 3 minutes; a
+recovery for a problem Sentinel never saw sends nothing.
 
-## Open points
-- How Zabbix sends events to the receiver: the design uses a webhook media type by default.
-
-Tracked in [../decisions/README.md](../decisions/README.md#open-questions).
+## Not yet seen
+Delivery through the company SMTP relay (open question 9): only Mailpit has received mail so far.

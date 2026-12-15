@@ -3,8 +3,10 @@
 Sentinel Agent watches applications, modules and servers and warns users when something is in a critical
 state. A chatbot running on our own server will later explain each warning.
 
-**Status: phase 1 of 4 built.** On the testbed: the `sentinel` package with settings, logging, CLI, the
-MariaDB tables and the job queue, plus a running MariaDB container (`main`, tag `v0.1.0`). Nothing receives events or sends warnings yet. Everything after phase 1 describes the *planned*
+**Status: phase 2 of 4 built.** On the testbed (`main`, tag `v0.2.0`): a receiver for Zabbix webhooks and
+other components' events, a worker that tracks incidents and sends warning emails (severity filter, storm
+guard, flapping), and a Dockerised test Zabbix and test mailbox. Emails have only reached the Mailpit test
+mailbox, not the company relay (open question 9). Everything after phase 2 describes the *planned*
 system, based on the [project proposal](docs/reference/proposal.md).
 
 ## Start here
@@ -19,7 +21,7 @@ system, based on the [project proposal](docs/reference/proposal.md).
 | [docs/README.md](docs/README.md) | Full docs index |
 
 ## What it is not
-- Not working yet: no receiver, worker or warnings until phase 2.
+- Not working yet: ClickHouse checks and incident memory (phase 3), the chatbot (phase 4).
 - Not a replacement for Zabbix: Zabbix collects server and application metrics, and Sentinel Agent reads them.
 - Not a cloud AI service: the language model runs on our own server, with llama.cpp
   ([D6](docs/decisions/d6-llm-runtime.md)).
