@@ -1,1 +1,33 @@
+# Credentials and secrets: never commit (see CLAUDE.md, golden rules).
+# The credential list lives in docs/operations/credentials.local.md, kept on this machine only.
 *.local.md
+*.local.*
+credentials*
+secrets*
+*.secret
+*.secrets
+
+# Environment files with values
+.env
+.env.*
+!.env.example
+
+# Keys, certificates and token stores
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+id_ecdsa*
+*.ppk
+.netrc
+.git-credentials
+*.token
+token*.txt
+
+# Local tool state
+.superpowers/
+.claude/settings.local.json
