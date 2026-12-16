@@ -14,123 +14,91 @@ inside it they reach each other by service name (`http://qdrant:6333`). "Host po
 publishes; `127.0.0.1` means only the host itself (or an SSH tunnel) can reach it.
 
 ## Diagram
-Read it top down as three layers: the machine (outer box), the container on it (middle box, with its
-container name, host port to container port, and state on 2026-12-16), and the application running inside
-(inner node, with the port it listens on). Things that run outside any container (the browser, sshd, model
-and rule folders, volumes) sit in a "No container" box. Arrows go between applications and point from the
-side that opens the connection; dotted arrows are optional or storage only. The `Rn` labels match the
-relationship table below. The diagram is Mermaid: it draws in GitHub and IDE previews, and reads as text
-elsewhere.
+The diagram starts with the two machines, client and server, joined by the one encrypted link between them
+(SSH, thick double arrow). Inside the server are the containers and the one host program (sshd), grouped by
+role. Each container shows its ports as `host:container` (for example `8090:8080`: host port 8090 goes to
+port 8080 in the container), and whether the host port is open to the LAN or to `127.0.0.1` only. A
+container with no published port shows the port it listens on inside the Docker network.
+
+To keep lines from crossing, volume and folder mounts are written inside the container they belong to
+(R8, R23, R24, R27) and not drawn as lines, and the five containers that use the queue share one line to
+MariaDB. Arrows point from the side that opens the connection; dotted arrows are optional. The `Rn` labels
+match the relationship table below. The diagram is Mermaid: it draws in GitHub and IDE previews, and reads
+as text elsewhere.
 
 ```mermaid
-flowchart TB
-  subgraph M_USER["Machine: user's computer"]
-    subgraph C_USER["No container"]
-      BROWSER["Browser"]
+flowchart LR
+  subgraph CLIENT["Client machine: user's computer"]
+    BROWSER["Web browser"]
+  end
+
+  subgraph SERVER["Server machine: testbed host 10.168.50.40"]
+    SSHD["sshd, host OS, no container<br/>port 22"]
+
+    subgraph ZBX["Test Zabbix containers, stopped"]
+      ZAGENT["zabbix-agent<br/>Zabbix agent 2, 7.0<br/>internal :10050"]
+      ZSERVER["zabbix-server<br/>Zabbix server 7.0.32<br/>internal :10051"]
+      ZDB[("zabbix-db<br/>MariaDB 12.3, internal :3306<br/>volume sentinel-zabbix-db")]
+      ZWEB["zabbix-web<br/>Zabbix UI and JSON-RPC API<br/>8081:8080, 127.0.0.1 only"]
+    end
+
+    subgraph ENTRY["Entry containers, running"]
+      RECEIVER["receiver<br/>FastAPI receiver<br/>8080:8080, all interfaces"]
+      WEB["web<br/>chat page and LangGraph chatbot<br/>8092:8092, 127.0.0.1 only<br/>R23 volume sentinel-chat"]
+    end
+
+    MARIADB[("mariadb, running<br/>MariaDB 12.3: queue, incidents<br/>3306:3306, 127.0.0.1 only<br/>volume sentinel-mariadb")]
+
+    subgraph JOBS["Queue user containers, no ports"]
+      WALERTS["worker-alerts, running<br/>lane alerts"]
+      WCHECKS["worker-checks, stopped<br/>lane checks<br/>R8 reads config/rules"]
+      WSLOW["worker-slow, running<br/>lane slow"]
+      SCHED["scheduler, stopped<br/>R8 reads config/rules"]
+      APP["app, one-off<br/>migrate, index-missing"]
+    end
+
+    subgraph AI["AI containers, running"]
+      EMB["embeddings<br/>llama.cpp, Qwen3-Embedding-4B<br/>8090:8080, 127.0.0.1 only<br/>R24 model files read-only"]
+      QDRANT[("qdrant<br/>incident_context, chat_memory<br/>6333:6333, 127.0.0.1 only<br/>volume sentinel-qdrant")]
+      LLM["llm<br/>llama.cpp, Qwen3-4B<br/>8091:8080, 127.0.0.1 only<br/>R24 model files read-only"]
+    end
+
+    subgraph TESTOUT["Test target containers, stopped"]
+      CH[("sentinel-clickhouse-test<br/>ClickHouse 26.11, read-only user<br/>8123:8123, 127.0.0.1 only<br/>volume sentinel-clickhouse-data")]
+      MAILPIT["mailpit<br/>test mailbox<br/>8025:8025, 127.0.0.1 only<br/>SMTP internal :1025"]
     end
   end
 
-  subgraph M_HOST["Machine: testbed host 10.168.50.40"]
-    subgraph C_HOSTOS["No container: host OS"]
-      SSHD["sshd<br/>listens 0.0.0.0:22"]
-    end
-
-    subgraph C_RECEIVER["Container sentinel-receiver-1<br/>0.0.0.0:8080 to :8080, running"]
-      RECEIVER["Receiver, FastAPI<br/>sentinel receiver, :8080"]
-    end
-    subgraph C_WALERTS["Container sentinel-worker-alerts-1<br/>no port, running"]
-      WALERTS["Worker, lane alerts<br/>events, incidents, emails"]
-    end
-    subgraph C_MARIADB["Container sentinel-mariadb-1<br/>127.0.0.1:3306 to :3306, running"]
-      MARIADB[("MariaDB 12.3, database sentinel<br/>jobs, incidents, notifications")]
-    end
-    subgraph C_SCHED["Container sentinel-scheduler-1<br/>no port, stopped"]
-      SCHED["Scheduler<br/>sentinel scheduler"]
-    end
-    subgraph C_WCHECKS["Container sentinel-worker-checks-1<br/>no port, stopped"]
-      WCHECKS["Worker, lane checks<br/>ClickHouse rules"]
-    end
-    subgraph C_WSLOW["Container sentinel-worker-slow-1<br/>no port, running"]
-      WSLOW["Worker, lane slow<br/>incident indexing"]
-    end
-    subgraph C_EMB["Container sentinel-embeddings-1<br/>127.0.0.1:8090 to :8080, running"]
-      EMB["llama.cpp server :8080<br/>Qwen3-Embedding-4B Q4_K_M"]
-    end
-    subgraph C_QDRANT["Container sentinel-qdrant-1<br/>127.0.0.1:6333 to :6333, running"]
-      QDRANT[("Qdrant :6333<br/>incident_context, chat_memory")]
-    end
-    subgraph C_LLM["Container sentinel-llm-1<br/>127.0.0.1:8091 to :8080, running"]
-      LLM["llama.cpp server :8080<br/>Qwen3-4B Q4_K_M"]
-    end
-    subgraph C_WEB["Container sentinel-web-1<br/>127.0.0.1:8092 to :8092, running"]
-      WEB["Chat page and LangGraph chatbot<br/>sentinel web, :8092"]
-    end
-    subgraph C_APP["Container app, one-off<br/>no port, runs only when called"]
-      APP["Sentinel CLI<br/>migrate, index-missing"]
-    end
-    subgraph C_ZSERVER["Container sentinel-zabbix-server-1<br/>no host port, stopped"]
-      ZSERVER["Zabbix server 7.0.32<br/>:10051"]
-    end
-    subgraph C_ZWEB["Container sentinel-zabbix-web-1<br/>127.0.0.1:8081 to :8080, stopped"]
-      ZWEB["Zabbix UI and JSON-RPC API<br/>nginx and PHP, :8080"]
-    end
-    subgraph C_ZDB["Container sentinel-zabbix-db-1<br/>no host port, stopped"]
-      ZDB[("MariaDB 12.3, database zabbix<br/>:3306")]
-    end
-    subgraph C_ZAGENT["Container sentinel-zabbix-agent-1<br/>no host port, stopped"]
-      ZAGENT["Zabbix agent 2, 7.0<br/>:10050"]
-    end
-    subgraph C_CH["Container sentinel-clickhouse-test, alias clickhouse<br/>127.0.0.1:8123 to :8123, stopped"]
-      CH[("ClickHouse 26.11<br/>HTTP :8123, read-only user")]
-    end
-    subgraph C_MAILPIT["Container sentinel-mailpit-1<br/>127.0.0.1:8025 to :8025, stopped"]
-      MAILPIT["Mailpit test mailbox<br/>web and API :8025, SMTP :1025"]
-    end
-
-    subgraph C_STORAGE["No container: host storage"]
-      MODELS[("Model files, read-only<br/>/unified/user/cj/ai_agent/sentinel_models")]
-      RULES[("Rule files, read-only<br/>config/rules/*.yaml")]
-      CKPT[("volume sentinel-chat<br/>/data/checkpoints.sqlite")]
-      VMDB[("volume sentinel-mariadb")]
-      VQD[("volume sentinel-qdrant")]
-      VZDB[("volume sentinel-zabbix-db")]
-      VCH[("volume sentinel-clickhouse-data")]
-    end
-  end
+  BROWSER <==>|"R18 SSH port 22, encrypted<br/>wraps HTTP to 8092 chat page<br/>R26 optional: 8025, 8081, 6333"| SSHD
+  BROWSER -.->|"plain HTTP 8080, reachable from the LAN, not used today"| RECEIVER
+  SSHD -->|"R19 HTTP 127.0.0.1:8092"| WEB
 
   ZSERVER -->|"R1 polls items :10050"| ZAGENT
   ZSERVER -->|"R2 stores config and history :3306"| ZDB
   ZWEB -->|"R3 reads and writes :3306"| ZDB
   ZWEB -->|"R4 server status :10051"| ZSERVER
-  ZSERVER -->|"R5 POST /webhooks/zabbix :8080"| RECEIVER
-  ZSERVER -->|"R6 GET /healthz, /healthz/queue :8080"| RECEIVER
+  ZSERVER -->|"R5 POST /webhooks/zabbix<br/>R6 GET /healthz, /healthz/queue<br/>:8080"| RECEIVER
+
   RECEIVER -->|"R7 inserts job, lane alerts :3306"| MARIADB
-  SCHED -->|"R8 reads rules"| RULES
-  WCHECKS -->|"R8 reads rules"| RULES
-  SCHED -->|"R9 inserts check job, lane checks :3306"| MARIADB
-  WALERTS -->|"R10 claims jobs, writes incidents :3306"| MARIADB
+  JOBS -->|"R9 R10 R12 R14 R25<br/>take and add jobs, write incidents :3306"| MARIADB
+
   WALERTS -->|"R11 sends email, SMTP :1025"| MAILPIT
-  WCHECKS -->|"R12 claims jobs, writes incidents :3306"| MARIADB
   WCHECKS -->|"R13 read-only rule query, HTTP :8123"| CH
-  WSLOW -->|"R14 claims index jobs :3306"| MARIADB
   WSLOW -->|"R15 trigger.get, history.get :8080"| ZWEB
   WSLOW -->|"R16 POST /v1/embeddings :8080"| EMB
   WSLOW -->|"R17 upserts incident :6333"| QDRANT
-  BROWSER -->|"R18 SSH tunnel :22"| SSHD
-  SSHD -->|"R19 forwards to 127.0.0.1:8092"| WEB
+
   WEB -->|"R20 POST /v1/embeddings :8080"| EMB
-  WEB -->|"R21 searches incidents, reads and writes notes :6333"| QDRANT
+  WEB -->|"R21 searches incidents, notes :6333"| QDRANT
   WEB -->|"R22 POST /v1/chat/completions :8080"| LLM
-  WEB -->|"R23 saves conversation state, file"| CKPT
-  EMB -->|"R24 loads model, file"| MODELS
-  LLM -->|"R24 loads model, file"| MODELS
-  APP -->|"R25 migrations, enqueues index jobs :3306"| MARIADB
-  SSHD -.->|"R26 optional tunnels: Mailpit :8025, Zabbix UI :8081, Qdrant dashboard :6333"| MAILPIT
-  MARIADB -.->|"R27 data, file"| VMDB
-  QDRANT -.->|"R27 data, file"| VQD
-  ZDB -.->|"R27 data, file"| VZDB
-  CH -.->|"R27 data, file"| VCH
 ```
+
+## Encryption
+The only encrypted connection is SSH (port 22) from the client machine to the server; the chat page and
+the optional test pages travel inside it. No TLS is used anywhere else: inside the server every connection
+is plain HTTP, MySQL or SMTP (STARTTLS is off for Mailpit). The receiver's port 8080 is plain HTTP on the
+LAN, so the webhook bearer token crosses the network unencrypted when a sender on another machine uses it.
+A production SMTP relay would use STARTTLS (setting `SENTINEL_SMTP_STARTTLS`); none is connected yet.
 
 ## Entities
 | Entity | Kind | Image or command | Host port to container port | State on 2026-12-16 | What it does |

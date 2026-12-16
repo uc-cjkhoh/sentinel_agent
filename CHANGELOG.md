@@ -8,6 +8,7 @@ KB commits are in this repo. Times are UTC+8; the testbed's clock is on America/
 ## 2026-12-16
 | Time | Change | Commits |
 |---|---|---|
+| 08:39 | KB: topology diagram redrawn client machine to server machine first, containers grouped by role, ports as `host:container`, the SSH link drawn as the only encrypted connection; mounts written in their containers and queue users share one line to cut crossings; new Encryption section (not rendered, checked by reading) | KB this commit |
 | 08:32 | KB: topology diagram regrouped top down as machine, container, application; ports and relationship labels unchanged (not rendered, checked by reading) | KB this commit |
 | 07:40-07:42 | KB: new [topology.md](docs/architecture/topology.md), the as-built topology: diagram of every container and connection with ports, entity and relationship tables, hosting URLs checked on the host; Mermaid source checked by reading, not rendered | KB `36728cf` and next |
 
