@@ -14,57 +14,88 @@ inside it they reach each other by service name (`http://qdrant:6333`). "Host po
 publishes; `127.0.0.1` means only the host itself (or an SSH tunnel) can reach it.
 
 ## Diagram
-Arrows point from the side that opens the connection; dotted arrows are optional or storage only. The
-diagram is Mermaid: it draws in GitHub and IDE previews, and reads as text elsewhere. The `Rn` labels match the relationship table below.
+Read it top down as three layers: the machine (outer box), the container on it (middle box, with its
+container name, host port to container port, and state on 2026-12-16), and the application running inside
+(inner node, with the port it listens on). Things that run outside any container (the browser, sshd, model
+and rule folders, volumes) sit in a "No container" box. Arrows go between applications and point from the
+side that opens the connection; dotted arrows are optional or storage only. The `Rn` labels match the
+relationship table below. The diagram is Mermaid: it draws in GitHub and IDE previews, and reads as text
+elsewhere.
 
 ```mermaid
-flowchart LR
-  subgraph USER["User's machine"]
-    BROWSER["Browser"]
+flowchart TB
+  subgraph M_USER["Machine: user's computer"]
+    subgraph C_USER["No container"]
+      BROWSER["Browser"]
+    end
   end
 
-  subgraph HOST["Testbed host 10.168.50.40, Docker network sentinel_default"]
-    SSHD["sshd<br/>host :22"]
-
-    subgraph TESTSRC["Test sources, profiles zabbix-test and mail-test, stopped when not testing"]
-      ZAGENT["zabbix-agent<br/>Zabbix agent 2, 7.0<br/>:10050 internal"]
-      ZSERVER["zabbix-server<br/>Zabbix 7.0.32<br/>:10051 internal"]
-      ZWEB["zabbix-web<br/>UI and API<br/>127.0.0.1:8081 to :8080"]
-      ZDB[("zabbix-db<br/>MariaDB 12.3<br/>:3306 internal")]
-      CH[("sentinel-clickhouse-test<br/>ClickHouse 26.11, alias clickhouse<br/>127.0.0.1:8123 to :8123")]
-      MAILPIT["mailpit<br/>test mailbox<br/>127.0.0.1:8025 to :8025<br/>SMTP :1025 internal"]
+  subgraph M_HOST["Machine: testbed host 10.168.50.40"]
+    subgraph C_HOSTOS["No container: host OS"]
+      SSHD["sshd<br/>listens 0.0.0.0:22"]
     end
 
-    subgraph CORE["Sentinel core, profile core"]
-      RECEIVER["receiver<br/>FastAPI<br/>0.0.0.0:8080 to :8080"]
-      WALERTS["worker-alerts<br/>lane alerts<br/>no port"]
-      MARIADB[("mariadb<br/>MariaDB 12.3, queue and incidents<br/>127.0.0.1:3306 to :3306")]
+    subgraph C_RECEIVER["Container sentinel-receiver-1<br/>0.0.0.0:8080 to :8080, running"]
+      RECEIVER["Receiver, FastAPI<br/>sentinel receiver, :8080"]
+    end
+    subgraph C_WALERTS["Container sentinel-worker-alerts-1<br/>no port, running"]
+      WALERTS["Worker, lane alerts<br/>events, incidents, emails"]
+    end
+    subgraph C_MARIADB["Container sentinel-mariadb-1<br/>127.0.0.1:3306 to :3306, running"]
+      MARIADB[("MariaDB 12.3, database sentinel<br/>jobs, incidents, notifications")]
+    end
+    subgraph C_SCHED["Container sentinel-scheduler-1<br/>no port, stopped"]
+      SCHED["Scheduler<br/>sentinel scheduler"]
+    end
+    subgraph C_WCHECKS["Container sentinel-worker-checks-1<br/>no port, stopped"]
+      WCHECKS["Worker, lane checks<br/>ClickHouse rules"]
+    end
+    subgraph C_WSLOW["Container sentinel-worker-slow-1<br/>no port, running"]
+      WSLOW["Worker, lane slow<br/>incident indexing"]
+    end
+    subgraph C_EMB["Container sentinel-embeddings-1<br/>127.0.0.1:8090 to :8080, running"]
+      EMB["llama.cpp server :8080<br/>Qwen3-Embedding-4B Q4_K_M"]
+    end
+    subgraph C_QDRANT["Container sentinel-qdrant-1<br/>127.0.0.1:6333 to :6333, running"]
+      QDRANT[("Qdrant :6333<br/>incident_context, chat_memory")]
+    end
+    subgraph C_LLM["Container sentinel-llm-1<br/>127.0.0.1:8091 to :8080, running"]
+      LLM["llama.cpp server :8080<br/>Qwen3-4B Q4_K_M"]
+    end
+    subgraph C_WEB["Container sentinel-web-1<br/>127.0.0.1:8092 to :8092, running"]
+      WEB["Chat page and LangGraph chatbot<br/>sentinel web, :8092"]
+    end
+    subgraph C_APP["Container app, one-off<br/>no port, runs only when called"]
+      APP["Sentinel CLI<br/>migrate, index-missing"]
+    end
+    subgraph C_ZSERVER["Container sentinel-zabbix-server-1<br/>no host port, stopped"]
+      ZSERVER["Zabbix server 7.0.32<br/>:10051"]
+    end
+    subgraph C_ZWEB["Container sentinel-zabbix-web-1<br/>127.0.0.1:8081 to :8080, stopped"]
+      ZWEB["Zabbix UI and JSON-RPC API<br/>nginx and PHP, :8080"]
+    end
+    subgraph C_ZDB["Container sentinel-zabbix-db-1<br/>no host port, stopped"]
+      ZDB[("MariaDB 12.3, database zabbix<br/>:3306")]
+    end
+    subgraph C_ZAGENT["Container sentinel-zabbix-agent-1<br/>no host port, stopped"]
+      ZAGENT["Zabbix agent 2, 7.0<br/>:10050"]
+    end
+    subgraph C_CH["Container sentinel-clickhouse-test, alias clickhouse<br/>127.0.0.1:8123 to :8123, stopped"]
+      CH[("ClickHouse 26.11<br/>HTTP :8123, read-only user")]
+    end
+    subgraph C_MAILPIT["Container sentinel-mailpit-1<br/>127.0.0.1:8025 to :8025, stopped"]
+      MAILPIT["Mailpit test mailbox<br/>web and API :8025, SMTP :1025"]
     end
 
-    subgraph CHECKS["Checks and memory, profile checks"]
-      SCHED["scheduler<br/>no port"]
-      WCHECKS["worker-checks<br/>lane checks<br/>no port"]
-      WSLOW["worker-slow<br/>lane slow<br/>no port"]
-      EMB["embeddings<br/>llama.cpp, Qwen3-Embedding-4B<br/>127.0.0.1:8090 to :8080"]
-      QDRANT[("qdrant<br/>incident_context, chat_memory<br/>127.0.0.1:6333 to :6333")]
+    subgraph C_STORAGE["No container: host storage"]
+      MODELS[("Model files, read-only<br/>/unified/user/cj/ai_agent/sentinel_models")]
+      RULES[("Rule files, read-only<br/>config/rules/*.yaml")]
+      CKPT[("volume sentinel-chat<br/>/data/checkpoints.sqlite")]
+      VMDB[("volume sentinel-mariadb")]
+      VQD[("volume sentinel-qdrant")]
+      VZDB[("volume sentinel-zabbix-db")]
+      VCH[("volume sentinel-clickhouse-data")]
     end
-
-    subgraph CHAT["Chat, profile chat"]
-      WEB["web<br/>chat page and /api/chat<br/>127.0.0.1:8092 to :8092"]
-      LLM["llm<br/>llama.cpp, Qwen3-4B<br/>127.0.0.1:8091 to :8080"]
-      CKPT[("sentinel-chat volume<br/>/data/checkpoints.sqlite")]
-    end
-
-    subgraph TOOLS["One-off, profile tools"]
-      APP["app<br/>migrate, index-missing<br/>no port"]
-    end
-
-    MODELS[("Model files, read-only<br/>/unified/user/cj/ai_agent/sentinel_models")]
-    RULES[("Rule files, read-only<br/>config/rules/*.yaml")]
-    VMDB[("volume sentinel-mariadb")]
-    VQD[("volume sentinel-qdrant")]
-    VZDB[("volume sentinel-zabbix-db")]
-    VCH[("volume sentinel-clickhouse-data")]
   end
 
   ZSERVER -->|"R1 polls items :10050"| ZAGENT
