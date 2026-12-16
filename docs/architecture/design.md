@@ -127,7 +127,8 @@ email is a reply to the problem email (`In-Reply-To`, `References`), so mail cli
 
 **User to chat page** (phase 4). `sentinel web` serves `GET /` (one HTML page with a little plain
 JavaScript, external `chat.js` and `chat.css` under a strict CSP) and `POST /api/chat`
-(`{conversation_id, user, question}` in, `{answer, incident_ids}` out). The token header, body size, question
+(`{conversation_id, user, question}` in, `{answer, incident_ids, route}` out; `route` lists the steps the
+question went through with the relationship each crosses (R19-R23 in topology.md), input, output and timing, shown under the answer). The token header, body size, question
 (plain text, 1-2000 characters), busy lock and per-user rate limit are checked before the question reaches the
 prompt; the page shows the answer with `textContent`, never as HTML. Access and user identity:
 [D22](../decisions/d22-chat-access.md) (provisional).
@@ -218,7 +219,7 @@ against a fake first.
   and restarted with Compose.
 - MariaDB runs as the `mariadb:12.3` compose service; the host has no MariaDB of its own.
 - Profile `zabbix-test` runs the test Zabbix (D15); profile `mail-test` runs Mailpit, which catches mail
-  and shows it on `127.0.0.1:8025` (`axllent/mailpit:v1.35.1`; API `GET /api/v1/messages`). Stop both when not testing, because the same host runs
+  and shows it on `0.0.0.0:8025` (`axllent/mailpit:v1.35.1`; API `GET /api/v1/messages`). Stop both when not testing, because the same host runs
   production.
 
 ## Left to the builder

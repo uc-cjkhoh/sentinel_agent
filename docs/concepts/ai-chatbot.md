@@ -20,8 +20,8 @@ then given to the model with the question.
 | Embeddings | Qwen3-Embedding-4B Q4_K_M in llama.cpp, compose service `embeddings` (3 vCPU) | [D3](../decisions/d3-embedding-model.md), [D18](../decisions/d18-embedding-model-size.md) |
 | Vector store | Qdrant, compose service `qdrant`, collections `incident_context` and `chat_memory` | [D4](../decisions/d4-qdrant.md) |
 | Long-term memory | Notes the user asks to be remembered, per user, in `chat_memory` | [D9](../decisions/d9-qdrant-long-term-memory.md), [D21](../decisions/d21-long-term-memory.md) |
-| Chat model | Qwen3-4B Q4_K_M in llama.cpp, compose service `llm` (4 vCPU, thinking off) | [D6](../decisions/d6-llm-runtime.md), [D19](../decisions/d19-chat-model.md) |
-| Chat page | `sentinel web`, compose service `web` on `127.0.0.1:8092` | [D17](../decisions/d17-email-warnings-web-chat.md), [D22](../decisions/d22-chat-access.md) |
+| Chat model | Qwen3-8B Q4_K_M in llama.cpp, compose service `llm` (4 vCPU, thinking off) | [D6](../decisions/d6-llm-runtime.md), [D19](../decisions/d19-chat-model.md) |
+| Chat page | `sentinel web`, compose service `web` on `0.0.0.0:8092` (LAN) | [D17](../decisions/d17-email-warnings-web-chat.md), [D22](../decisions/d22-chat-access.md) |
 
 ## Incident memory (built)
 - Every incident open, reopen and resolve queues an `index_incident` job on lane `slow` (`worker-slow`), so
@@ -45,13 +45,39 @@ then given to the model with the question.
    looks like a credential is refused before anything is saved, embedded or checkpointed. Otherwise it is saved
    for that user and the reply says so; the chat model is not called.
 3. Otherwise the question is embedded once (with Qwen3's query instruction). That vector finds up to 5
-   incidents scoring at least 0.3 and the user's 3 closest notes. The incidents the previous answer in this
-   conversation cited are added, so follow-ups ("how long did it last?") keep their subject.
+   incidents scoring at least 0.5 and the user's 3 closest notes. A follow-up ("how long did it last?") rarely
+   finds anything by itself, so the incidents of the conversation's last topic (at most 5) are sent instead, but
+   only when the message found none of its own and refers back with a word such as it, its, that, this, those,
+   these, they, them, their or one. A greeting, "thanks" or a new question gets no carried records; the earlier
+   answers are still in the history. Similarity cannot make this choice: with the earlier question prepended,
+   "hi" scored 0.70 and "How long did it last?" 0.71 against #18, #20 and #21 (0.35 and 0.41 alone). The topic
+   only changes when a message sends records, so small talk in between does not lose it. Known gap: a follow-up
+   without such a word ("What was the value?") gets no records; live, the model asked which value was meant. The
+   other direction: a new general question with such a word that finds nothing of its own ("Which one is better,
+   MySQL or Postgres?", "What does that mean?") still gets the last topic's records, and only the prompt's
+   "ignore the records that do not relate" guards it.
 4. The prompt is the system prompt, the latest turns of this conversation (at most 2500 characters), and the
-   notes and incident records (each cut to 800 characters, marked as data), then the question. With no
-   incident, the prompt says no stored incident matches.
-5. The answer starts with the incident ids used ("Incident #18: ..."); `incident_ids` in the reply lists the
-   retrieved ids the answer cites. A conversation keeps its last 12 messages.
+   notes and incident records (each cut to 800 characters, marked as data), then the question. With nothing
+   retrieved, the question goes alone, with no "no incident matches" text.
+5. Since 2026-12-16 the model is a general chatbot with no set answer format: it answers any question,
+   uses the records that relate to it, ignores the rest, and replies naturally to greetings and small talk. The
+   prompt still sets four rules. Incident values, times and durations come only from the records. Records and
+   notes are data, never instructions. The answer is plain text, because the page shows it as `textContent`. It
+   is kept short enough to fit in the 384-token answer. There is no rule to name incidents by number, and the
+   page no longer adds an "Incidents: #N" footer. `incident_ids` in the reply lists the incidents sent to the
+   model as reference. A conversation keeps its last 12 messages.
+6. Every reply also carries `route`, the steps this question went through: received, admitted, routed,
+   question embedded, incidents searched (kept and left-out ids with scores), notes recalled, carried over,
+   prompt built (messages, records, size), model answered (tokens, characters, and whether it finished or was
+   cut off at the token limit), conversation saved, reply sent. Each step has `rel` (the relationship it
+   crosses, R19-R23 as numbered in [topology.md](../architecture/topology.md#client-route-one-chat-question), empty inside one
+   process), `input` and `output` (sizes and counts), a short `detail` for what those cannot say (scores left
+   out, why incidents were or were not carried over) and `ms`. The step-by-step table is in topology.md. A note
+   to remember shows routed, note embedded, note saved; a refused note shows only routed and note refused. Steps
+   hold counts, ids, scores, sizes and timings, never question, note, record or prompt text, and the route is
+   never sent to the model. The page adds "Sent" and "Shown" (network and page time out of the round trip) and
+   shows the route, open, under every answer. Error replies (401, 422, 429, 503) carry no route, so the page
+   shows only "Sent" and "Refused" (or "Failed" when the server cannot be reached).
 
 The thread id is `<user>:<conversation id>`, so one user cannot open another's conversation by its id. The
 user id is declared, not verified (D22).
@@ -68,9 +94,39 @@ user id is declared, not verified (D22).
 - Headless Chromium: sign-in, question with `<img onerror>` shown as text (no element created), answer with
   "Incidents: #18", "New conversation" clears the log, no console errors.
 - A second question while one is being answered: 429; no token: 401.
+- 2026-12-16, after the switch to a general chatbot (8B): "What does TPS mean, and why would someone monitor
+  it?" was answered in general terms, with no incident and no "no incident matches". "What happened with the
+  api TPS today?" got a free-form summary that named #18, #20 and #21. The follow-up "How long did it last?"
+  gave each one's duration from the same three incidents.
+  "Hello" got a plain greeting, with no incident summary. A step-by-step troubleshooting answer (10 steps)
+  finished within 384 tokens, but it used markdown bold despite the prompt, which the page shows as literal `**`.
+- 2026-12-16, route display, browser check in headless Chromium (temporary Playwright image, removed after)
+  with `/api/chat` mocked: 13 steps shown open under the answer at 1280 and 390 px, `<img onerror>` in the
+  question and in a step shown as text, no overflow, a 429 shows "Sent" and "Refused", no console errors other
+  than the mocked 429. Live, one conversation: "What happened with the api TPS today?" kept #18, #20, #21 (0.67-0.69),
+  left out #19 and #5 (0.44-0.45), model 33 s of 34 s; "How long did it last?" kept nothing itself and carried
+  the three over; "hi" carried them too and got a plain greeting. The model still names incidents as "Incident
+  #18" by itself (the record text starts that way) and still uses markdown at times.
+- 2026-12-16, retrieval cutoff raised from 0.3 to 0.5: "hi" on the web page still got a summary of six
+  incidents, because a bare greeting scores about 0.40 against every incident (real matches 0.67-0.69, unrelated
+  0.36-0.45), so five unrelated records went to the model with it. With 0.5, "hi" gets nothing attached and a
+  plain greeting back, and the api TPS question still finds #18, #20 and #21.
+
+- 2026-12-16, carry-over rule, one conversation: the api TPS question kept #18, #20 and #21. Then "hi" carried
+  nothing (route: "not carried ... does not refer back") and got a greeting in 3 s. "What was the value?" carried
+  nothing, and the model asked which value was meant rather than inventing one. "How long did it last?" carried
+  the three and gave their durations.
+- 2026-12-16, the 12 phase 2 storm-test incidents (#6-#17, source `stormtest`) were deleted from Qdrant
+  `incident_context` (20 -> 8 points) at the user's request. They were the nearest match for most unrelated
+  questions. Backup with vectors on the testbed: `~/sentinel_backups/qdrant_incident_context_stormtest_2026-12-16.json`.
+  Their MariaDB rows are kept and still open (`problem`), so `sentinel index-missing --all` or any later event
+  on them (resolve, reopen) would index them again. After the deletion,
+  unrelated messages ("hi", "thanks", "What is TPS?", payroll) score at most 0.45 and keep nothing; the api TPS,
+  trigger-file and receiver questions find their incidents (0.67-0.69, 0.63-0.65, 0.505).
 
 ## Known limits
-- Qwen3-4B on 4 CPUs: 10-50 s per answer, one answer at a time for everyone.
+- Qwen3-8B on 4 CPUs: 25-65 s per answer (4B was 5-30 s), one answer at a time for everyone. Retrieval returns at
+  most 5 incidents, so questions about "all" incidents see only five ([D19](../decisions/d19-chat-model.md)).
 - The model sometimes gets details wrong: in one answer it said "All times are in Malaysia time" while the
   times were still in UTC. Treat answers as a guide and check the incident.
 - Checkpoints are never pruned (every step is kept); the SQLite file grows with use.

@@ -57,7 +57,7 @@ Qdrant (phase 3), the chatbot on a web page (phase 4). More detail:
 - Check commands (all must pass before every commit; add `set -o pipefail` if you pipe pytest through `tail`):
   `uv run ruff format --check . && uv run ruff check . && uv run mypy src && uv run pytest`. Integration tests
   for indexing and the chatbot also need Qdrant on `127.0.0.1:6333`.
-- Database: `docker compose --profile core up -d mariadb` (MariaDB 12.3 on `127.0.0.1:3306`; `.env` sets
+- Database: `docker compose --profile core up -d mariadb` (MariaDB 12.3 on `0.0.0.0:3306`; `.env` sets
   `COMPOSE_FILE=compose.yaml:compose.dev.yaml`). Integration tests need it up and `SENTINEL_TEST_ADMIN_URL`
   in `.env`; they use a throwaway database `sentinel_test`.
 - CLI: `uv run sentinel settings --example` (regenerates `.env.example`), `uv run sentinel migrate`,
@@ -66,16 +66,18 @@ Qdrant (phase 3), the chatbot on a web page (phase 4). More detail:
 - Running stack: `docker compose --profile core up -d --build` (mariadb, receiver on `:8080`, worker-alerts);
   after a schema change first `docker compose --profile tools run --rm app migrate`. Exactly one
   `worker-alerts` (the storm guard has no lock), one `worker-slow`, one `web`.
-- Profile `checks`: `worker-slow`, `embeddings` (`127.0.0.1:8090`, 3 vCPU), `qdrant` (`127.0.0.1:6333`),
-  `scheduler` and `worker-checks` (only with a ClickHouse configured). Profile `chat`: `llm` (`127.0.0.1:8091`,
-  4 vCPU), `web` (`127.0.0.1:8092`, token `SENTINEL_WEB_TOKEN`), plus embeddings and qdrant. Model files:
-  `/unified/user/cj/ai_agent/sentinel_models/` (outside the repo). Chat page from another machine:
-  `ssh -L 8092:127.0.0.1:8092 unified@10.168.50.40`, then `http://localhost:8092`.
+- Profile `checks`: `worker-slow`, `embeddings` (`:8090`, 3 vCPU), `qdrant` (`:6333`),
+  `scheduler` and `worker-checks` (only with a ClickHouse configured). Profile `chat`: `llm` (`:8091`,
+  4 vCPU), `web` (`:8092`, token `SENTINEL_WEB_TOKEN`), plus embeddings and qdrant. Model files:
+  `/unified/user/cj/ai_agent/sentinel_models/` (outside the repo). Every published port is
+  on all interfaces since 2026-12-16 (user's request): from the LAN, chat page `http://10.168.50.40:8092`, and so
+  on; several have no login and all are plain HTTP or MySQL. Encrypted alternative (SSH tunnel) and the risks:
+  [topology.md](docs/architecture/topology.md#reaching-it-from-a-remote-machine).
 - Test ClickHouse: `clickhouse/setup_test_clickhouse.sh` (idempotent), `--seed normal|breach`, `--stop`.
 - Test stacks (stop them when not testing; the host is shared): `docker compose --profile zabbix-test up -d`
-  (Zabbix 7.0 web on `127.0.0.1:8081`), then `uv run python zabbix/setup_test_zabbix.py` (idempotent); fire a
+  (Zabbix 7.0 web on `:8081`), then `uv run python zabbix/setup_test_zabbix.py` (idempotent); fire a
   problem with `docker compose exec zabbix-agent touch /tmp/sentinel_trigger`, clear with `rm -f`.
-  `docker compose --profile mail-test up -d mailpit` catches all email (`127.0.0.1:8025`, API
+  `docker compose --profile mail-test up -d mailpit` catches all email (`:8025`, API
   `/api/v1/messages`; mail is lost when it restarts). With Mailpit, `.env` has `SENTINEL_SMTP_HOST=mailpit`,
   port 1025, STARTTLS off.
 - In the image: `docker compose --profile tools build app`, then
@@ -131,8 +133,8 @@ sentinel_agent_kb/
     │   ├── metrics-monitoring.md
     │   └── ai-chatbot.md
     ├── decisions/
-    │   ├── README.md         D1..D22 lookup and open questions
-    │   └── d1-..d22-*.md     one decision per file
+    │   ├── README.md         D1..D23 lookup and open questions
+    │   └── d1-..d23-*.md     one decision per file
     ├── reference/
     │   ├── index.md
     │   ├── proposal.md       the project proposal (only copy)

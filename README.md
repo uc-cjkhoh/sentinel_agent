@@ -24,7 +24,7 @@ Decisions D18-D22 were made by the builder and wait for confirmation. The design
 | [docs/architecture/topology.md](docs/architecture/topology.md) | What runs on the testbed: containers, connections, ports, URLs |
 | [docs/architecture/design.md](docs/architecture/design.md) | Full design and the build phases |
 | [docs/concepts/index.md](docs/concepts/index.md) | The two features: metrics monitoring and the AI chatbot |
-| [docs/decisions/README.md](docs/decisions/README.md) | Technology decisions D1..D22 and open questions |
+| [docs/decisions/README.md](docs/decisions/README.md) | Technology decisions D1..D23 and open questions |
 | [docs/development/backlog/index.md](docs/development/backlog/index.md) | What to do next |
 | [docs/README.md](docs/README.md) | Full docs index |
 

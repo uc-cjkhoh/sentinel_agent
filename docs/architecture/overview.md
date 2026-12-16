@@ -6,7 +6,7 @@ status: built (phases 1-4)
 
 Based on [the proposal](../reference/proposal.md). Built so far: the receiver, the message queue (MariaDB jobs
 table), the worker, warning emails for Zabbix and generic events, ClickHouse threshold checks, the embedding
-service and incident memory in Qdrant, and the chatbot on a small web page (Qwen3-4B in llama.cpp, LangGraph).
+service and incident memory in Qdrant, and the chatbot on a small web page (Qwen3-8B in llama.cpp, LangGraph).
 The reasons for each choice are in [../decisions/README.md](../decisions/README.md).
 
 ## Components
@@ -72,10 +72,10 @@ The reasons for each choice are in [../decisions/README.md](../decisions/README.
 | Worker | reads / writes | MariaDB | Uses beyond the queue still open (open question 3) |
 | Worker | writes incident context (embedded) to | Qdrant | Built: collection `incident_context`, one point per incident; runbooks later |
 | Worker | warns | User | Email through SMTP ([D17](../decisions/d17-email-warnings-web-chat.md)); built, tested with Mailpit; company relay open (question 9) |
-| User | asks | Chatbot | Chat page on `127.0.0.1:8092` behind a shared token ([D17](../decisions/d17-email-warnings-web-chat.md), [D22](../decisions/d22-chat-access.md), provisional) |
+| User | asks | Chatbot | Chat page on `10.168.50.40:8092` (LAN) behind a shared token ([D17](../decisions/d17-email-warnings-web-chat.md), [D22](../decisions/d22-chat-access.md), provisional) |
 | Chatbot | retrieves context from | Qdrant | |
 | Chatbot | reads and writes long-term memory in | Qdrant | `chat_memory`, notes per user ([D9](../decisions/d9-qdrant-long-term-memory.md), [D21](../decisions/d21-long-term-memory.md)) |
-| Chatbot | prompts | LLM runtime | Qwen3-4B Q4_K_M in llama.cpp, thinking off ([D19](../decisions/d19-chat-model.md)) |
+| Chatbot | prompts | LLM runtime | Qwen3-8B Q4_K_M in llama.cpp (4B until 2026-12-16), thinking off ([D19](../decisions/d19-chat-model.md)) |
 | Chatbot | saves conversation state to | Checkpointer | Short-term memory only (one conversation); `SqliteSaver` on volume `sentinel-chat` ([D20](../decisions/d20-checkpoint-storage.md)). Long-term memory is in Qdrant |
 | Worker, Chatbot | embed text with | Embedding model | |
 

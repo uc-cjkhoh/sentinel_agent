@@ -18,7 +18,7 @@ components: []
   - The image is used as it is; Sentinel Agent never rebuilds or changes it.
 - **As built** (`clickhouse/setup_test_clickhouse.sh`): container `sentinel-clickhouse-test` with
   `--cgroupns=host -v /sys/fs/cgroup:/sys/fs/cgroup:rw` (no `--privileged`), ClickHouse 26.11.20.21, HTTP on
-  `127.0.0.1:8123` and as `clickhouse:8123` on the compose network, data volume `sentinel-clickhouse-data`.
+  `0.0.0.0:8123` (LAN since 2026-12-16; was `127.0.0.1:8123`) and as `clickhouse:8123` on the compose network, data volume `sentinel-clickhouse-data`.
   User `sentinel_ro`: SELECT on `test.*` only, profile `sentinel_readonly` (`readonly` 1, `max_execution_time`
   10, `max_result_rows` 10000 with `throw`); `default` only from inside the container. A readonly = 1 user
   cannot change settings per query, so the limits live in the profile. `--seed normal|breach` refills
