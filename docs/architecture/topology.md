@@ -17,100 +17,126 @@ the LAN reaches it directly, at the user's request; see [Reaching it from a remo
 ## Diagram
 The diagram starts with the two machines, client and server. The browser reaches the chat page directly
 over plain HTTP; an SSH tunnel (dotted, optional) is the one encrypted way in. Inside the server are the containers and the one host program (sshd), grouped by
-role. Each container shows its ports as `host:container` (for example `8090:8080`: host port 8090 goes to
+role. Every box has three lines: what kind of item it is (the software, such as `FastAPI` or `Qdrant`), its
+name (the compose service or program), and its ports. Each container shows its ports as `host:container` (for example `8090:8080`: host port 8090 goes to
 port 8080 in the container); every published host port is open to the LAN. A
-container with no published port shows the port it listens on inside the Docker network.
+container with no published port shows the port it listens on inside the Docker network, and one that
+listens on none shows `no port`.
 
-To keep lines from crossing, volume and folder mounts are written inside the container they belong to
-(R8, R23, R24, R27) and not drawn as lines, and the five containers that use the queue share one line to
-MariaDB. Containers that exist only for testing (the Zabbix test stack, the test ClickHouse and Mailpit)
-sit together in one "Test only" group with a yellow border, along the bottom of the server, while
-Sentinel's own containers form the main stream through the middle; each table below lists the test ones in
-its own "Test only" subsection. Arrows point from the side that opens the connection; dotted arrows are
-optional. The `Rn` labels match the relationship table below. The diagram is Mermaid: it draws in GitHub and
-IDE previews, and reads as text elsewhere.
+Every relationship in the table below is drawn. Folder mounts and Sentinel's volumes (R8, R23, R24, R27)
+sit in a dashed grey "Files and volumes" group; each test volume sits next to its test container. The five
+containers that use the queue share one line to MariaDB (R9, R10, R12, R14, R25). R26 (the other published
+ports, reached straight from the LAN) is drawn once, to the receiver's `:8080`, and stands for all of them. Sentinel's
+own containers form the main stream through the middle; the containers that exist only for testing (the
+Zabbix test stack, the test ClickHouse and Mailpit) sit together to the right in one "Test only" group with
+a yellow border, and each table below lists them in its own "Test only" subsection. Arrows point from the
+side that opens the connection, except R5/R6 (zabbix-server calls the receiver), drawn as a plain line so
+the test group stays on the right; dotted lines are optional. The `Rn` labels match the relationship table
+below. The diagram is Mermaid: it draws in GitHub and IDE previews, and reads as text elsewhere.
 
 ```mermaid
-%%{init: {"theme": "base", "themeVariables": {"background": "transparent", "fontSize": "14px", "lineColor": "#94a3b8", "mainBkg": "#1f2937", "nodeBorder": "#9ca3af", "primaryTextColor": "#f9fafb", "nodeTextColor": "#f9fafb", "textColor": "#f9fafb", "edgeLabelBackground": "#111827", "clusterBkg": "transparent", "clusterBorder": "#9ca3af", "titleColor": "#9ca3af"}, "flowchart": {"nodeSpacing": 45, "rankSpacing": 110, "padding": 14, "curve": "basis"}}}%%
+%%{init: {"theme": "base", "themeVariables": {"background": "transparent", "lineColor": "#94a3b8", "mainBkg": "#1f2937", "nodeBorder": "#9ca3af", "nodeTextColor": "#f9fafb", "edgeLabelBackground": "#1f2937", "clusterBkg": "transparent", "clusterBorder": "#9ca3af", "titleColor": "#64748b"}, "flowchart": {"htmlLabels": true, "nodeSpacing": 50, "rankSpacing": 110, "padding": 20, "wrappingWidth": 220, "curve": "basis"}}}%%
 flowchart LR
-  %% Layout: in each column the chat path (web, AI) is declared first so it runs along the top, the
-  %% alert path (receiver, mariadb, workers) below it, and the test-only group last, along the bottom,
-  %% next to the containers that use it. Link labels are short (R number and port); the relationship
-  %% table holds the rest. Labels sit on a dark chip in front of the lines; group backgrounds are
-  %% transparent and containers dark, so it reads on a light or a dark page.
-  subgraph CLIENT["Client machine: user's computer"]
-    BROWSER["Web browser"]
+  %% Layout (checked with mermaid-cli): the main stream runs through the middle and the test-only
+  %% group sits on the right, declared last.
+  %% Group titles are kept shorter than their contents and node lines short, so no text runs past a
+  %% border. Containers are dark with light text; group backgrounds are transparent; link labels are
+  %% short (R number and port) on a dark chip with light text. The relationship table holds the rest.
+  subgraph CLIENT["Client machine"]
+    BROWSER["Web browser<br/>Browser<br/>no port"]
   end
 
-  subgraph SERVER["Server machine: testbed host 10.168.50.40"]
-    SSHD["sshd, host OS, no container<br/>port 22"]
+  subgraph SERVER["Server 10.168.50.40"]
+    SSHD["OpenSSH, host OS<br/>sshd<br/>:22"]
 
-    subgraph MAIN["Sentinel: the main stream"]
-      subgraph ENTRY["Entry containers, running"]
-        WEB["web<br/>chat page and LangGraph chatbot<br/>8092:8092, LAN<br/>R23 volume sentinel-chat"]
-        RECEIVER["receiver<br/>FastAPI receiver<br/>8080:8080, LAN"]
+    subgraph MAIN["Sentinel main stream"]
+      subgraph ENTRY["Entry"]
+        WEB["FastAPI, LangGraph<br/>web, chat page<br/>8092:8092"]
+        RECEIVER["FastAPI<br/>receiver<br/>8080:8080"]
       end
 
-      subgraph AI["AI containers, running"]
-        LLM["llm<br/>llama.cpp, Qwen3-8B<br/>8091:8080, LAN<br/>R24 model files read-only"]
-        EMB["embeddings<br/>llama.cpp, Qwen3-Embedding-4B<br/>8090:8080, LAN<br/>R24 model files read-only"]
-        QDRANT[("qdrant<br/>incident_context, chat_memory<br/>6333:6333, LAN<br/>volume sentinel-qdrant")]
+      subgraph AI["AI"]
+        LLM["llama.cpp server<br/>llm, Qwen3-8B<br/>8091:8080"]
+        EMB["llama.cpp server<br/>embeddings, Qwen3-Embedding-4B<br/>8090:8080"]
+        QDRANT[("Qdrant<br/>qdrant<br/>6333:6333")]
       end
 
-      MARIADB[("mariadb, running<br/>MariaDB 12.3: queue, incidents<br/>3306:3306, LAN<br/>volume sentinel-mariadb")]
+      MARIADB[("MariaDB 12.3<br/>mariadb, queue, incidents<br/>3306:3306")]
 
-      subgraph JOBS["Queue user containers, no ports"]
-        WSLOW["worker-slow, running<br/>lane slow"]
-        APP["app, one-off<br/>migrate, index-missing"]
-        SCHED["scheduler, not running<br/>R8 reads config/rules"]
-        WALERTS["worker-alerts, running<br/>lane alerts"]
-        WCHECKS["worker-checks, not running<br/>lane checks<br/>R8 reads config/rules"]
+      subgraph JOBS["Queue users"]
+        WSLOW["Python worker<br/>worker-slow, lane slow<br/>no port"]
+        APP["Python CLI, one-off<br/>app, migrate<br/>no port"]
+        SCHED["Python scheduler<br/>scheduler, not running<br/>no port"]
+        WALERTS["Python worker<br/>worker-alerts, lane alerts<br/>no port"]
+        WCHECKS["Python worker<br/>worker-checks, not running<br/>no port"]
+      end
+
+      subgraph FILES["Files and volumes"]
+        RULES["Repo folder, read-only<br/>config/rules<br/>no port"]
+        MODELS["Host folder, read-only<br/>sentinel_models<br/>no port"]
+        VCHAT[("Docker volume<br/>sentinel-chat<br/>no port")]
+        VQDRANT[("Docker volume<br/>sentinel-qdrant<br/>no port")]
+        VMARIA[("Docker volume<br/>sentinel-mariadb<br/>no port")]
       end
     end
 
-    subgraph TEST["Test only: stand-ins for production systems, not running"]
-      subgraph ZBX["Test Zabbix containers, not running"]
-        ZSERVER["zabbix-server<br/>Zabbix server 7.0.32<br/>internal :10051"]
-        ZWEB["zabbix-web<br/>Zabbix UI and JSON-RPC API<br/>8081:8080, LAN"]
-        ZAGENT["zabbix-agent<br/>Zabbix agent 2, 7.0<br/>internal :10050"]
-        ZDB[("zabbix-db<br/>MariaDB 12.3, internal :3306<br/>volume sentinel-zabbix-db")]
+    subgraph TEST["Test only"]
+      subgraph ZBX["Test Zabbix"]
+        ZSERVER["Zabbix server 7.0<br/>zabbix-server<br/>:10051"]
+        ZWEB["Zabbix web, nginx<br/>zabbix-web<br/>8081:8080"]
+        ZAGENT["Zabbix agent 2<br/>zabbix-agent<br/>:10050"]
+        ZDB[("MariaDB 12.3<br/>zabbix-db<br/>:3306")]
+        VZDB[("Docker volume<br/>sentinel-zabbix-db<br/>no port")]
       end
 
-      subgraph TESTOUT["Test target containers, not running"]
-        MAILPIT["mailpit<br/>test mailbox<br/>8025:8025, LAN<br/>SMTP internal :1025"]
-        CH[("sentinel-clickhouse-test<br/>ClickHouse 26.11, read-only user<br/>8123:8123, LAN<br/>volume sentinel-clickhouse-data")]
+      subgraph TESTOUT["Test targets"]
+        MAILPIT["Mailpit<br/>mailpit<br/>8025:8025, SMTP :1025"]
+        CH[("ClickHouse 26.11<br/>clickhouse-test<br/>8123:8123")]
+        VCH[("Docker volume<br/>sentinel-clickhouse-data<br/>no port")]
       end
     end
   end
 
   %% Chat path, along the top
-  BROWSER -->|"R19 HTTP :8092<br/>R26 other ports"| WEB
-  BROWSER -.->|"R18 SSH :22, encrypted"| SSHD
-  WEB -->|"R22 :8080"| LLM
-  WEB -->|"R20 :8080"| EMB
-  WEB -->|"R21 :6333"| QDRANT
+  BROWSER -->|"R19 :8092"| WEB
+  BROWSER -.->|"R18 SSH :22"| SSHD
+  WEB -->|"R22"| LLM
+  WEB -->|"R20"| EMB
+  WEB -->|"R21"| QDRANT
 
   %% Alert path, below it
-  BROWSER -.->|"HTTP :8080, not used"| RECEIVER
-  RECEIVER -->|"R7 :3306"| MARIADB
-  JOBS -->|"R9 R10 R12 R14 R25 :3306"| MARIADB
-  WSLOW -->|"R16 :8080"| EMB
-  WSLOW -->|"R17 :6333"| QDRANT
+  BROWSER -.->|"R26 other ports"| RECEIVER
+  RECEIVER -->|"R7"| MARIADB
+  JOBS -->|"R9 R10 R12 R14 R25"| MARIADB
+  WSLOW -->|"R16"| EMB
+  WSLOW -->|"R17"| QDRANT
 
-  %% Between the main stream and the test-only group
-  ZSERVER -->|"R5 R6 :8080"| RECEIVER
-  WSLOW -->|"R15 :8080"| ZWEB
-  WALERTS -->|"R11 SMTP :1025"| MAILPIT
-  WCHECKS -->|"R13 :8123"| CH
+  %% Mounts and volumes
+  WEB -->|"R23"| VCHAT
+  LLM -->|"R24"| MODELS
+  EMB -->|"R24"| MODELS
+  SCHED -->|"R8"| RULES
+  WCHECKS -->|"R8"| RULES
+  QDRANT -->|"R27"| VQDRANT
+  MARIADB -->|"R27"| VMARIA
+
+  %% Between the main stream and the test-only group. R5/R6 is written from the receiver's side as a
+  %% plain line: an arrow from zabbix-server would pull the test group to the left of the main stream.
+  RECEIVER ---|"R5 R6 from Zabbix"| ZSERVER
+  WSLOW -->|"R15"| ZWEB
+  WALERTS -->|"R11"| MAILPIT
+  WCHECKS -->|"R13"| CH
 
   %% Inside the test-only group
-  ZSERVER -->|"R1 :10050"| ZAGENT
-  ZSERVER -->|"R2 :3306"| ZDB
-  ZWEB -->|"R3 :3306"| ZDB
-  ZWEB -->|"R4 :10051"| ZSERVER
+  ZSERVER -->|"R1"| ZAGENT
+  ZSERVER -->|"R2"| ZDB
+  ZWEB -->|"R3"| ZDB
+  ZWEB -->|"R4"| ZSERVER
+  ZDB -->|"R27"| VZDB
+  CH -->|"R27"| VCH
 
   %% One border colour per group: dark fills, light text, transparent group backgrounds; borders and
-  %% group titles are bright enough for a light or a dark page
+  %% group titles are mid-tone so they read on a light or a dark page
   classDef client stroke:#9ca3af,stroke-width:2px,fill:#1f2937,color:#f9fafb
   classDef host stroke:#a78bfa,stroke-width:2px,fill:#2e1065,color:#f9fafb
   classDef entry stroke:#3b82f6,stroke-width:2px,fill:#172554,color:#f9fafb
@@ -118,6 +144,7 @@ flowchart LR
   classDef queue stroke:#f97316,stroke-width:2px,fill:#431407,color:#f9fafb
   classDef ai stroke:#22c55e,stroke-width:2px,fill:#052e16,color:#f9fafb
   classDef testonly stroke:#facc15,stroke-width:3px,fill:#422006,color:#f9fafb
+  classDef files stroke:#9ca3af,stroke-width:2px,stroke-dasharray:4 3,fill:#1f2937,color:#f9fafb
   class BROWSER client
   class SSHD host
   class WEB,RECEIVER entry
@@ -125,22 +152,27 @@ flowchart LR
   class WSLOW,APP,SCHED,WALERTS,WCHECKS queue
   class LLM,EMB,QDRANT ai
   class ZAGENT,ZSERVER,ZDB,ZWEB,CH,MAILPIT testonly
-  style CLIENT stroke:#9ca3af,stroke-width:2px,fill:transparent,color:#9ca3af
-  style SERVER stroke:#6b7280,stroke-width:2px,fill:transparent,color:#9ca3af
-  style MAIN stroke:#60a5fa,stroke-width:2px,stroke-dasharray:6 4,fill:transparent,color:#60a5fa
+  class RULES,MODELS,VCHAT,VQDRANT,VMARIA,VZDB,VCH files
+  style CLIENT stroke:#9ca3af,stroke-width:2px,fill:transparent,color:#64748b
+  style SERVER stroke:#6b7280,stroke-width:2px,fill:transparent,color:#64748b
+  style MAIN stroke:#60a5fa,stroke-width:2px,stroke-dasharray:6 4,fill:transparent,color:#3b82f6
   style ENTRY stroke:#3b82f6,stroke-width:2px,fill:transparent,color:#3b82f6
-  style JOBS stroke:#f97316,stroke-width:2px,fill:transparent,color:#f97316
-  style AI stroke:#22c55e,stroke-width:2px,fill:transparent,color:#22c55e
-  style TEST stroke:#facc15,stroke-width:3px,fill:transparent,color:#eab308
-  style ZBX stroke:#facc15,stroke-width:3px,fill:transparent,color:#eab308
-  style TESTOUT stroke:#facc15,stroke-width:3px,fill:transparent,color:#eab308
+  style JOBS stroke:#f97316,stroke-width:2px,fill:transparent,color:#ea580c
+  style AI stroke:#22c55e,stroke-width:2px,fill:transparent,color:#16a34a
+  style FILES stroke:#9ca3af,stroke-width:2px,stroke-dasharray:4 3,fill:transparent,color:#64748b
+  style TEST stroke:#facc15,stroke-width:3px,fill:transparent,color:#ca8a04
+  style ZBX stroke:#facc15,stroke-width:3px,fill:transparent,color:#ca8a04
+  style TESTOUT stroke:#facc15,stroke-width:3px,fill:transparent,color:#ca8a04
+  %% Light label text on the dark label chips (textColor alone does not reach link labels)
+  linkStyle default stroke:#94a3b8,color:#f9fafb
 ```
 
 Group backgrounds are transparent and containers dark with light text, so the diagram reads on a light or a
 dark page. Border colours: grey the client and server machines, dashed light blue Sentinel's main stream,
 blue entry containers, teal Sentinel's database, orange queue users, green AI containers, purple the host's
-sshd, yellow test only. Link labels give the R number and port only; the [relationship table](#relationships)
-says what each one does.
+sshd, dashed grey files and volumes, yellow test only. Boxes (type, name, ports) and link labels (R number, port) are kept short so no
+text runs past a border; the [entity](#entities) and [relationship](#relationships) tables give images, volumes, mounts and
+what each link does.
 
 ## Encryption
 The only encrypted connection is an optional SSH tunnel (port 22) from the client machine to the server. No
@@ -213,7 +245,7 @@ systems are connected they keep their numbers and reach the real ones.
 | R23 | web | sentinel-chat volume | file (SQLite) | LangGraph `SqliteSaver` keeps each conversation (`user:conversation` thread) |
 | R24 | embeddings, llm | Model files | file, read-only mount | Load the GGUF model at start |
 | R25 | app | mariadb | `3306`, MySQL | `migrate` applies Alembic migrations; `index-missing` queues index jobs for unindexed incidents |
-| R26 | Browser or other client | every other published port | HTTP or MySQL, per port | Direct from the LAN (Qdrant dashboard, Mailpit, Zabbix UI, MariaDB, ...), or tunnelled like R18; not drawn. See [Reaching it from a remote machine](#reaching-it-from-a-remote-machine) |
+| R26 | Browser or other client | every other published port | HTTP or MySQL, per port | Direct from the LAN (Qdrant dashboard, Mailpit, Zabbix UI, MariaDB, ...), or tunnelled like R18; drawn once, to the receiver. See [Reaching it from a remote machine](#reaching-it-from-a-remote-machine) |
 | R27 | mariadb, qdrant, zabbix-db, sentinel-clickhouse-test | their volumes | file | Data kept across restarts (`web` uses `sentinel-chat`, R23) |
 
 ### Test only

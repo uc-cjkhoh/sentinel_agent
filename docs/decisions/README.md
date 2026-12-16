@@ -13,7 +13,7 @@ gives reasons, so those files say "not stated" instead of guessing.
 | D1 | Zabbix for server and application metrics | [d1-zabbix-monitoring.md](d1-zabbix-monitoring.md) |
 | D2 | LangChain and LangGraph for RAG, LangGraph checkpoints | [d2-rag-langchain-langgraph.md](d2-rag-langchain-langgraph.md) |
 | D3 | Qwen3-Embedding-4B as the embedding model | [d3-embedding-model.md](d3-embedding-model.md) |
-| D4 | Qdrant vector store | [d4-qdrant.md](d4-qdrant.md) |
+| D4 | Qdrant vector store; MariaDB Vector the primary alternative | [d4-qdrant.md](d4-qdrant.md) |
 | D5 | FastAPI for the web endpoints | [d5-fastapi.md](d5-fastapi.md) |
 | D6 | llama.cpp (the testbed has no GPU) | [d6-llm-runtime.md](d6-llm-runtime.md) |
 | D7 | MariaDB 12.3 LTS | [d7-mariadb.md](d7-mariadb.md) |
