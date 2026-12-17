@@ -1,13 +1,13 @@
 ---
-components: [compose.yaml, compose.dev.yaml, clickhouse/setup_test_clickhouse.sh, zabbix/setup_test_zabbix.py, src/sentinel/settings.py, src/sentinel/worker/registry.py]
-status: as built, v0.4.0 (code commit 0965c69), checked on the testbed 2026-12-16
+components: [compose.yaml, compose.dev.yaml, zabbix/setup_test_zabbix.py, src/sentinel/settings.py, src/sentinel/worker/registry.py]
+status: as built, v0.4.0 (code commit 0965c69), checked on the testbed 2026-12-16; phase 5 (ClickHouse cluster, scheduler, worker-checks) 2026-12-17
 ---
 # Topology as built
 
 The [overview](overview.md) shows the parts as ideas. This page shows what actually runs on the testbed
 10.168.50.40: every container, what talks to what, over which port, and the URLs to reach each one.
-Everything below was read from `compose.yaml`, `compose.dev.yaml`, `clickhouse/setup_test_clickhouse.sh` and
-the code, then checked on the host on 2026-12-16 (`docker ps`, `ss -ltn`, a `curl` to each health URL).
+Everything below was read from `compose.yaml`, `compose.dev.yaml` and
+the code, then checked on the host on 2026-12-16 (phase 5 parts on 2026-12-17) (`docker ps`, `ss -ltn`, a `curl` to each health URL).
 
 All containers belong to compose project `sentinel` and share the Docker network `sentinel_default`, so
 inside it they reach each other by service name (`http://qdrant:6333`). "Host port" is what the host
@@ -23,12 +23,12 @@ port 8080 in the container); every published host port is open to the LAN. A
 container with no published port shows the port it listens on inside the Docker network, and one that
 listens on none shows `no port`.
 
-Every relationship in the table below is drawn. Folder mounts and Sentinel's volumes (R8, R23, R24, R27)
+Every relationship in the table below is drawn. Folder mounts and Sentinel's volumes (R23, R24, R27)
 sit in a dashed grey "Files and volumes" group; each test volume sits next to its test container. The five
 containers that use the queue share one line to MariaDB (R9, R10, R12, R14, R25). R26 (the other published
 ports, reached straight from the LAN) is drawn once, to the receiver's `:8080`, and stands for all of them. Sentinel's
 own containers form the main stream through the middle; the containers that exist only for testing (the
-Zabbix test stack, the test ClickHouse and Mailpit) sit together to the right in one "Test only" group with
+Zabbix test stack and Mailpit) sit together to the right in one "Test only" group with
 a yellow border, and each table below lists them in its own "Test only" subsection. Arrows point from the
 side that opens the connection, except R5/R6 (zabbix-server calls the receiver), drawn as a plain line so
 the test group stays on the right; dotted lines are optional. The `Rn` labels match the relationship table
@@ -44,6 +44,10 @@ flowchart LR
   %% short (R number and port) on a dark chip with light text. The relationship table holds the rest.
   subgraph CLIENT["Client machine"]
     BROWSER["Web browser<br/>Browser<br/>no port"]
+  end
+
+  subgraph CHC["ClickHouse cluster"]
+    CHCLUSTER[("ClickHouse 26.8<br/>ch_cluster, .49.13 and .14<br/>:8443 HTTPS")]
   end
 
   subgraph SERVER["Server 10.168.50.40"]
@@ -66,13 +70,12 @@ flowchart LR
       subgraph JOBS["Queue users"]
         WSLOW["Python worker<br/>worker-slow, lane slow<br/>no port"]
         APP["Python CLI, one-off<br/>app, migrate<br/>no port"]
-        SCHED["Python scheduler<br/>scheduler, not running<br/>no port"]
+        SCHED["Python scheduler<br/>scheduler, data_em batches<br/>no port"]
         WALERTS["Python worker<br/>worker-alerts, lane alerts<br/>no port"]
-        WCHECKS["Python worker<br/>worker-checks, not running<br/>no port"]
+        WCHECKS["Python worker<br/>worker-checks, lane checks<br/>no port"]
       end
 
       subgraph FILES["Files and volumes"]
-        RULES["Repo folder, read-only<br/>config/rules<br/>no port"]
         MODELS["Host folder, read-only<br/>sentinel_models<br/>no port"]
         VCHAT[("Docker volume<br/>sentinel-chat<br/>no port")]
         VQDRANT[("Docker volume<br/>sentinel-qdrant<br/>no port")]
@@ -91,8 +94,6 @@ flowchart LR
 
       subgraph TESTOUT["Test targets"]
         MAILPIT["Mailpit<br/>mailpit<br/>8025:8025, SMTP :1025"]
-        CH[("ClickHouse 26.11<br/>clickhouse-test<br/>8123:8123")]
-        VCH[("Docker volume<br/>sentinel-clickhouse-data<br/>no port")]
       end
     end
   end
@@ -115,8 +116,9 @@ flowchart LR
   WEB -->|"R23"| VCHAT
   LLM -->|"R24"| MODELS
   EMB -->|"R24"| MODELS
-  SCHED -->|"R8"| RULES
-  WCHECKS -->|"R8"| RULES
+  SCHED -->|"R8 :8443"| CHCLUSTER
+  WCHECKS -->|"R13 :8443"| CHCLUSTER
+  WEB -->|"R28"| MARIADB
   QDRANT -->|"R27"| VQDRANT
   MARIADB -->|"R27"| VMARIA
 
@@ -125,7 +127,6 @@ flowchart LR
   RECEIVER ---|"R5 R6 from Zabbix"| ZSERVER
   WSLOW -->|"R15"| ZWEB
   WALERTS -->|"R11"| MAILPIT
-  WCHECKS -->|"R13"| CH
 
   %% Inside the test-only group
   ZSERVER -->|"R1"| ZAGENT
@@ -133,7 +134,6 @@ flowchart LR
   ZWEB -->|"R3"| ZDB
   ZWEB -->|"R4"| ZSERVER
   ZDB -->|"R27"| VZDB
-  CH -->|"R27"| VCH
 
   %% One border colour per group: dark fills, light text, transparent group backgrounds; borders and
   %% group titles are mid-tone so they read on a light or a dark page
@@ -151,9 +151,11 @@ flowchart LR
   class MARIADB store
   class WSLOW,APP,SCHED,WALERTS,WCHECKS queue
   class LLM,EMB,QDRANT ai
-  class ZAGENT,ZSERVER,ZDB,ZWEB,CH,MAILPIT testonly
-  class RULES,MODELS,VCHAT,VQDRANT,VMARIA,VZDB,VCH files
+  class ZAGENT,ZSERVER,ZDB,ZWEB,MAILPIT testonly
+  class CHCLUSTER store
+  class MODELS,VCHAT,VQDRANT,VMARIA,VZDB files
   style CLIENT stroke:#9ca3af,stroke-width:2px,fill:transparent,color:#64748b
+  style CHC stroke:#14b8a6,stroke-width:2px,fill:transparent,color:#0d9488
   style SERVER stroke:#6b7280,stroke-width:2px,fill:transparent,color:#64748b
   style MAIN stroke:#60a5fa,stroke-width:2px,stroke-dasharray:6 4,fill:transparent,color:#3b82f6
   style ENTRY stroke:#3b82f6,stroke-width:2px,fill:transparent,color:#3b82f6
@@ -175,8 +177,9 @@ text runs past a border; the [entity](#entities) and [relationship](#relationshi
 what each link does.
 
 ## Encryption
-The only encrypted connection is an optional SSH tunnel (port 22) from the client machine to the server. No
-TLS is used anywhere else: every published port is plain HTTP or MySQL on the LAN, and inside the server
+Two connections are encrypted: an optional SSH tunnel (port 22) from the client machine to the server, and
+HTTPS to the ClickHouse cluster (R8, R13; the cluster's certificate is not trusted yet, so it is not verified
+unless `SENTINEL_CLICKHOUSE_CA_FILE` is set, and the app logs a warning). No TLS is used anywhere else: every published port is plain HTTP or MySQL on the LAN, and inside the server
 every connection is plain HTTP, MySQL or SMTP (STARTTLS is off for Mailpit). So on the LAN the chat token
 (`X-Sentinel-Token`), the webhook bearer token, the MariaDB password and every answer cross the network
 unencrypted unless the client uses the tunnel.
@@ -190,17 +193,17 @@ A production SMTP relay would use STARTTLS (setting `SENTINEL_SMTP_STARTTLS`); n
 | sshd | host service | OpenSSH | `0.0.0.0:22` | running | Key login and optional encrypted tunnels |
 | receiver | container, profile `core` | `sentinel receiver` | `0.0.0.0:8080` to `8080` (also IPv6) | running | Accepts webhooks and events, adds a job to the queue, returns |
 | worker-alerts | container, profile `core` | `sentinel worker --lanes alerts` | none | running | Zabbix and generic events, incidents, emails and digests; exactly one (the storm guard has no lock) |
-| mariadb | container, profiles `core`, `tools`, `checks`, `chat` | `mariadb:12.3` | `0.0.0.0:3306` to `3306` (from `compose.dev.yaml`) | running | Sentinel's own database: tables `jobs`, `incidents`, `notifications`; volume `sentinel-mariadb` |
-| scheduler | container, profile `checks` | `sentinel scheduler` | none | not running, removed 2026-12-16 (needs a ClickHouse) | Queues one `clickhouse_check` job per rule per slot (key `check:<id>:<slot>`) |
-| worker-checks | container, profile `checks` | `sentinel worker --lanes checks` | none | not running, removed 2026-12-16 (needs a ClickHouse) | Runs each rule's query, opens or resolves its incident |
-| worker-slow | container, profile `checks` | `sentinel worker --lanes slow` | none | running | `index_incident` jobs: Zabbix values, embedding, Qdrant upsert |
+| mariadb | container, profiles `core`, `tools`, `checks`, `chat` | `mariadb:12.3` | `0.0.0.0:3306` to `3306` (from `compose.dev.yaml`) | running | Sentinel's own database: tables `jobs`, `incidents`, `notifications`, and (phase 5) `source_batches`, `em_hourly`, `em_hourly_failures`, `anomalies`; volume `sentinel-mariadb` |
+| scheduler | container, profile `checks` | `sentinel scheduler` | none | stopped after the phase 5 run on 2026-12-17, until a read-only ClickHouse account exists | Polls `system.parts` for settled `data_em` batch days and queues `em_day` (key `em_day:<date>:<rows>`) |
+| worker-checks | container, profile `checks` | `sentinel worker --lanes checks` | none | stopped after the phase 5 run on 2026-12-17 (as scheduler) | `em_day`: aggregates a day, evaluates the threshold rules, stores anomalies, queues `index_em_day` and `em_day_mail` |
+| worker-slow | container, profile `checks` | `sentinel worker --lanes slow` | none | running | `index_incident` jobs (Zabbix values, embedding, Qdrant upsert) and `index_em_day` jobs (`data_insights`) |
 | embeddings | container, profiles `checks`, `chat` | `ghcr.io/ggml-org/llama.cpp:server`, Qwen3-Embedding-4B Q4_K_M, 3 vCPU | `0.0.0.0:8090` to `8080` | running | Turns text into vectors (`/v1/embeddings`) |
-| qdrant | container, profiles `checks`, `chat` | `qdrant/qdrant:latest` | `0.0.0.0:6333` to `6333` (gRPC `6334` not published, not used) | running | Collections `incident_context` (one point per incident) and `chat_memory` (notes per user); volume `sentinel-qdrant` |
+| qdrant | container, profiles `checks`, `chat` | `qdrant/qdrant:latest` | `0.0.0.0:6333` to `6333` (gRPC `6334` not published, not used) | running | Collections `incident_context` (one point per incident), `chat_memory` (notes per user) and `data_insights` (data_em days, anomalies, table cards); volume `sentinel-qdrant` |
 | llm | container, profile `chat` | `ghcr.io/ggml-org/llama.cpp:server`, Qwen3-8B Q4_K_M, 4 vCPU, thinking off | `0.0.0.0:8091` to `8080` | running | Chat model (`/v1/chat/completions`), one request at a time |
 | web | container, profile `chat` | `sentinel web --host 0.0.0.0` | `0.0.0.0:8092` to `8092` | running | Chat page, `/api/chat` behind `SENTINEL_WEB_TOKEN`, the LangGraph chatbot; volume `sentinel-chat` |
 | app | container, profile `tools` | `sentinel ...` one-off (`migrate`, `index-missing`) | none | runs only when called | Schema migrations and re-queuing missed index jobs |
 | Model files | host folder, mounted read-only | `/unified/user/cj/ai_agent/sentinel_models` | none | n/a | GGUF files for `embeddings` and `llm` |
-| Rule files | repo folder, mounted read-only into `scheduler` and `worker-checks` | `config/rules/*.yaml` | none | n/a | ClickHouse rules (`api_tps_low`, `api_tps_drop`) |
+| ClickHouse cluster | outside the testbed, `ch_cluster`: 10.168.49.13 and .14, one shard, two replicas | ClickHouse 26.8 | `8443` HTTPS (8123 and 9000 closed) | running (not ours), queried 2026-12-17 | Holds `roam353_report_celcom.data_em` and its `thresholds` rules; read only. The account in use can write, so every query sends `readonly=1` |
 | Volumes | Docker named volumes | `sentinel-mariadb`, `sentinel-qdrant`, `sentinel-chat` | none | exist | Keep each database's data across restarts |
 
 ### Test only
@@ -213,40 +216,40 @@ after (the host is shared).
 | zabbix-web | container, profile `zabbix-test` | `zabbix/zabbix-web-nginx-mysql:7.0-alpine-latest` | `0.0.0.0:8081` to `8080` | not running, removed 2026-12-16 | Test Zabbix UI and JSON-RPC API |
 | zabbix-db | container, profile `zabbix-test` | `mariadb:12.3` | none (`3306` inside) | not running, removed 2026-12-16 | Test Zabbix's own database, apart from Sentinel's (D15); volume `sentinel-zabbix-db` |
 | zabbix-agent | container, profile `zabbix-test` | `zabbix/zabbix-agent2:7.0-alpine-latest` | none (`10050` inside) | not running, removed 2026-12-16 | Monitored test host `sentinel-testbed`; `touch /tmp/sentinel_trigger` fires a problem |
-| sentinel-clickhouse-test | container from `docker run` in `clickhouse/setup_test_clickhouse.sh`, alias `clickhouse` | ClickHouse 26.11 | `0.0.0.0:8123` to `8123` | not running, removed 2026-12-16 | Test ClickHouse with a read-only user; volume `sentinel-clickhouse-data` |
 | mailpit | container, profile `mail-test` | `axllent/mailpit:v1.35.1` | `0.0.0.0:8025` to `8025` (SMTP `1025` inside only) | not running, removed 2026-12-16 | Catches every email so nothing leaves the testbed |
-| Test volumes | Docker named volumes | `sentinel-zabbix-db`, `sentinel-clickhouse-data` | none | exist | Keep the test databases' data across restarts |
+| Test volumes | Docker named volumes | `sentinel-zabbix-db` | none | exists | Keeps the test Zabbix database across restarts |
 
 ## Relationships
 ### Sentinel and the host
-R5, R6, R11, R13 and R15 reach a test container today (Zabbix, Mailpit, ClickHouse); once production
-systems are connected they keep their numbers and reach the real ones.
+R5, R6, R11 and R15 reach a test container today (Zabbix, Mailpit); once production systems are connected
+they keep their numbers and reach the real ones. R8 and R13 reach the real ClickHouse cluster.
 
 | # | From | To | Port and protocol | What happens |
 |---|---|---|---|---|
 | R5 | zabbix-server | receiver | `8080`, HTTP `POST /webhooks/zabbix` | Webhook media type sends problems and recoveries, with a bearer token |
 | R6 | zabbix-server | receiver | `8080`, HTTP `GET /healthz`, `/healthz/queue` | Zabbix watches Sentinel itself and raises a problem if it stays unhealthy 3 minutes |
 | R7 | receiver | mariadb | `3306`, MySQL | Adds one `zabbix_event` or `generic_event` job on lane `alerts`; a repeated event is dropped by its key. Other sources may `POST /events` on the same port (none connected yet) |
-| R8 | scheduler, worker-checks | Rule files | file, read-only mount | The scheduler reads which rules to queue; the worker reads the rule's query and limits. Mounted, so editing a rule needs no rebuild |
-| R9 | scheduler | mariadb | `3306`, MySQL | Adds one `clickhouse_check` job per rule per slot on lane `checks` |
+| R8 | scheduler | ClickHouse cluster | `8443`, HTTPS (`clickhouse-connect`), fallback to .14 | Reads `system.parts` (rows, last change per `par_date` of `data_em`) every `SENTINEL_BATCH_POLL_S` |
+| R9 | scheduler | mariadb | `3306`, MySQL | Records batch days in `source_batches`; adds one `em_day` job per settled new or changed day on lane `checks` |
 | R10 | worker-alerts | mariadb | `3306`, MySQL | Claims `alerts` jobs with `SKIP LOCKED`, opens or resolves incidents, queues `notify_email`, `notify_digest` and (lane `slow`) `index_incident` |
-| R11 | worker-alerts | mailpit | `1025`, SMTP, STARTTLS off | Sends problem, resolved and digest emails. Production relay not connected yet (morning report question 1) |
-| R12 | worker-checks | mariadb | `3306`, MySQL | Claims `checks` jobs, opens or resolves incidents, queues emails (lane `alerts`) and indexing (lane `slow`) |
-| R13 | worker-checks | sentinel-clickhouse-test | `8123`, HTTP (`clickhouse-connect`) | Runs the rule's query as a read-only user; limits come from the server profile |
-| R14 | worker-slow | mariadb | `3306`, MySQL | Claims `index_incident` jobs, reads the incident, marks it indexed |
+| R11 | worker-alerts | mailpit | `1025`, SMTP, STARTTLS off | Sends problem, resolved, digest and data_em day summary emails. Production relay not connected yet (morning report question 1) |
+| R12 | worker-checks | mariadb | `3306`, MySQL | Claims `em_day` jobs, writes the day's hourly rows and anomalies, queues `em_day_mail` (lane `alerts`) and `index_em_day` (lane `slow`) |
+| R13 | worker-checks | ClickHouse cluster | `8443`, HTTPS (`clickhouse-connect`) | Reads the `thresholds` rules, the lookup tables and one day of `data_em` per hour (about 2 s for 20M rows); parameters only, `readonly=1`, 120 s and 60M-row limits |
+| R14 | worker-slow | mariadb | `3306`, MySQL | Claims `index_incident` and `index_em_day` jobs, reads the incident or the day's anomalies, marks them indexed |
 | R15 | worker-slow | zabbix-web | `8080`, HTTP `POST /api_jsonrpc.php` | `trigger.get` and `history.get` with the read-only API token (`sentinel-api-ro`), values from 30 minutes before to 5 after |
-| R16 | worker-slow | embeddings | `8080`, HTTP `POST /v1/embeddings` | Turns the incident text into a vector |
-| R17 | worker-slow | qdrant | `6333`, HTTP | Upserts the incident into `incident_context` (point id = incident id) |
+| R16 | worker-slow | embeddings | `8080`, HTTP `POST /v1/embeddings` | Turns the incident text, or a day's summary, anomalies and table cards, into vectors |
+| R17 | worker-slow | qdrant | `6333`, HTTP | Upserts the incident into `incident_context` (point id = incident id); upserts a day's records into `data_insights` and deletes those of removed anomalies |
 | R18 | Browser | sshd | `22`, SSH | Optional: `ssh -L 8092:127.0.0.1:8092 unified@10.168.50.40` encrypts the same requests |
 | R19 | Browser | web | `8092`, HTTP `GET /`, `/static/*`, `POST /api/chat` | The browser opens `http://10.168.50.40:8092` directly over the LAN (or through R18) |
 | R20 | web | embeddings | `8080`, HTTP `POST /v1/embeddings` | Embeds the question (and a note to remember) once per turn |
-| R21 | web | qdrant | `6333`, HTTP | Searches `incident_context`; reads and writes the user's notes in `chat_memory` |
+| R21 | web | qdrant | `6333`, HTTP | Searches `incident_context` and `data_insights` (limited to a date the question names); reads and writes the user's notes in `chat_memory` |
 | R22 | web | llm | `8080`, HTTP `POST /v1/chat/completions` | Sends the prompt with the found incidents and notes, gets the answer |
 | R23 | web | sentinel-chat volume | file (SQLite) | LangGraph `SqliteSaver` keeps each conversation (`user:conversation` thread) |
 | R24 | embeddings, llm | Model files | file, read-only mount | Load the GGUF model at start |
 | R25 | app | mariadb | `3306`, MySQL | `migrate` applies Alembic migrations; `index-missing` queues index jobs for unindexed incidents |
 | R26 | Browser or other client | every other published port | HTTP or MySQL, per port | Direct from the LAN (Qdrant dashboard, Mailpit, Zabbix UI, MariaDB, ...), or tunnelled like R18; drawn once, to the receiver. See [Reaching it from a remote machine](#reaching-it-from-a-remote-machine) |
-| R27 | mariadb, qdrant, zabbix-db, sentinel-clickhouse-test | their volumes | file | Data kept across restarts (`web` uses `sentinel-chat`, R23) |
+| R27 | mariadb, qdrant, zabbix-db | their volumes | file | Data kept across restarts (`web` uses `sentinel-chat`, R23) |
+| R28 | web | mariadb | `3306`, MySQL | When a question names a date: reads the batch days' years and that day's anomalies (read only) |
 
 ### Test only
 Inside the test Zabbix stack.
@@ -259,7 +262,7 @@ Inside the test Zabbix stack.
 | R4 | zabbix-web | zabbix-server | `10051`, Zabbix protocol | The UI asks the server for its status |
 
 Not drawn: integration tests run from the host's uv environment reach `127.0.0.1:3306` and `127.0.0.1:6333`
-directly. No production system (Zabbix, ClickHouse, SMTP relay) is connected yet; see
+directly. No production Zabbix or SMTP relay is connected yet (the ClickHouse cluster is); see
 [blocked.md](../development/run-logs/blocked.md).
 
 ## Client route: one chat question
@@ -355,8 +358,10 @@ point in `chat_memory`), Conversation saved (R23). A refused note shows Routed a
 
 The chatbot only reads Qdrant. Incidents get there on a separate route that starts at the monitored systems:
 zabbix-server to receiver (R5), job in MariaDB (R7), worker-alerts opens the incident and emails (R10, R11)
-and queues indexing, worker-slow reads Zabbix values, embeds and upserts into Qdrant (R14-R17). ClickHouse
-breaches join at the queue through the scheduler and worker-checks (R9, R12, R13).
+and queues indexing, worker-slow reads Zabbix values, embeds and upserts into Qdrant (R14-R17). data_em records
+start at the ClickHouse cluster: the scheduler finds a settled batch day (R8) and queues `em_day` (R9),
+worker-checks reads the day and stores anomalies (R13, R12), and worker-slow indexes them into
+`data_insights` (R14, R16, R17). The chatbot also lists a named day's anomalies from MariaDB (R28).
 
 The other client path, plain HTTP to the receiver on `10.168.50.40:8080` from the LAN (dotted in the
 diagram), is not used by any client today.
@@ -375,12 +380,12 @@ Inside the Docker network the services use the second URL in each row; those are
 | Qdrant | `http://10.168.50.40:6333` (`/healthz`), dashboard `http://10.168.50.40:6333/dashboard` | `http://qdrant:6333` | `/healthz` and `/dashboard/` 200 from another LAN machine |
 | MariaDB | `10.168.50.40:3306` (MySQL protocol, not HTTP) | `mariadb:3306`, database `sentinel` | greeting received from another LAN machine |
 | SSH | `ssh unified@10.168.50.40` (port 22, key login) | n/a | listening on all interfaces |
+| ClickHouse cluster (not on this host) | `https://10.168.49.13:8443`, fallback `https://10.168.49.14:8443` | same | queried by `em_day` on 2026-12-17 |
 
 ### Test only
 | Service | From the LAN (on the host, `127.0.0.1` works too) | Inside `sentinel_default` | Checked 2026-12-16 |
 |---|---|---|---|
 | Test Zabbix UI and API | `http://10.168.50.40:8081`, API `http://10.168.50.40:8081/api_jsonrpc.php` | `http://zabbix-web:8080/api_jsonrpc.php` | not running |
-| Test ClickHouse | `http://10.168.50.40:8123` | `http://clickhouse:8123` | not running |
 | Mailpit | `http://10.168.50.40:8025`, API `http://10.168.50.40:8025/api/v1/messages` | web `http://mailpit:8025`, SMTP `mailpit:1025` | not running |
 
 Every Sentinel port is published on all interfaces. The receiver always was, because Zabbix on another machine
@@ -390,7 +395,7 @@ will need to reach it; the others were bound to `127.0.0.1` until 2026-12-16.
 Since 2026-12-16 every published port is bound to `0.0.0.0`, at the user's request (this overrides the
 `127.0.0.1` binding in [D22](../decisions/d22-chat-access.md)). Any machine on the LAN opens the URLs in the table
 above directly, for example `http://10.168.50.40:8092` for the chat page. Checked from another LAN machine on
-2026-12-16: 8080, 8092, 8090, 8091, 6333 answered 200 and MariaDB 3306 sent its greeting. 8081, 8025 and 8123
+2026-12-16: 8080, 8092, 8090, 8091, 6333 answered 200 and MariaDB 3306 sent its greeting. 8081 and 8025
 are *unverified*: those test containers were not running; they bind to all interfaces when next started.
 
 What that exposes on the shared LAN (accepted by the user, not fixed):
@@ -404,14 +409,14 @@ To encrypt a client's traffic anyway, tunnel the ports over SSH and use `localho
 ```
 ssh -N -L 8092:127.0.0.1:8092 -L 8081:127.0.0.1:8081 -L 8025:127.0.0.1:8025 \
     -L 6333:127.0.0.1:6333 -L 8090:127.0.0.1:8090 -L 8091:127.0.0.1:8091 \
-    -L 3306:127.0.0.1:3306 -L 8123:127.0.0.1:8123 unified@10.168.50.40
+    -L 3306:127.0.0.1:3306 unified@10.168.50.40
 ```
 
 A local port already in use fails the whole command; pick another local port on the left side, for example
 `-L 13306:127.0.0.1:3306`. The tunnel was checked on 2026-12-16 for 8092, 8090, 8091, 6333 and 3306.
 
-To go back to local-only, put `127.0.0.1:` in front of the host port in `compose.yaml`, `compose.dev.yaml` and
-`clickhouse/setup_test_clickhouse.sh`, then recreate the services (`docker compose up -d --no-deps <services>`).
+To go back to local-only, put `127.0.0.1:` in front of the host port in `compose.yaml` and `compose.dev.yaml`,
+then recreate the services (`docker compose up -d --no-deps <services>`).
 
 To start the stopped test services see [CLAUDE.md](../../CLAUDE.md) section 5; stop them again when done,
 because the host is shared.

@@ -4,6 +4,21 @@ status: all phases built
 ---
 # Code layout
 
-**All four phases are built**: every planned file exists. The code repo's `README.md` on the testbed is the
+**Phases 1-5 are built**: every planned file exists. The code repo's `README.md` on the testbed is the
 map ("Where to find things" table and full tree; summary in `CLAUDE.md` section 6). New work adds rows here
 first: path, phase or backlog item, purpose. Design rules: [design.md](design.md).
+
+## Phase 5 (built, [D24](../decisions/d24-data-em-anomalies.md))
+| Path | Phase | Purpose |
+|---|---|---|
+| `src/sentinel/sources/clickhouse.py` | 5 (rewritten) | HTTPS client with fallback host, `readonly=1` and limits, `query_rows` with parameters |
+| `src/sentinel/anomaly/rules.py` | 5 | Reads and checks the product's `thresholds` rules |
+| `src/sentinel/anomaly/em_source.py` | 5 | One `data_em` day per hour, MVNO roll-up, failures, lookup names |
+| `src/sentinel/anomaly/evaluate.py` | 5 | Compares each hour with the hour before; breaches |
+| `src/sentinel/anomaly/repository.py` | 5 | `em_hourly`, `anomalies`, `source_batches` writes and reads |
+| `src/sentinel/anomaly/texts.py` | 5 | Table cards, day summary and anomaly texts for `data_insights` |
+| `src/sentinel/scheduler/batches.py` | 5 | Finds settled batch days in `system.parts` |
+| `src/sentinel/handlers/em_day.py`, `index_em_day.py`, `em_day_mail.py` | 5 | The three phase 5 jobs |
+| `migrations/versions/0003_close_clickhouse_incidents.py`, `0004_data_em_anomalies.py` | 5 | Close phase 3 incidents; phase 5 tables |
+
+Removed in phase 5: `src/sentinel/rules/`, `handlers/clickhouse_check.py`, `config/rules/`, `clickhouse/`.

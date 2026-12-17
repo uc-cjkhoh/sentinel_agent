@@ -25,7 +25,7 @@ gives reasons, so those files say "not stated" instead of guessing.
 | D13 | uv manages Python and the project; config files are generated | [d13-uv-generated-config.md](d13-uv-generated-config.md) |
 | D14 | Development and testing on the testbed 10.168.50.40; KB only on this machine | [d14-testbed-development.md](d14-testbed-development.md) |
 | D15 | Dockerised Zabbix on the testbed for phase 2 | [d15-dockerised-test-zabbix.md](d15-dockerised-test-zabbix.md) |
-| D16 | Test ClickHouse in the `clickhouse-testenv` image for phase 3 | [d16-clickhouse-testenv.md](d16-clickhouse-testenv.md) |
+| D16 | Test ClickHouse in the `clickhouse-testenv` image for phase 3 (superseded by D24) | [d16-clickhouse-testenv.md](d16-clickhouse-testenv.md) |
 | D17 | Warnings by email; chatbot on a small web page | [d17-email-warnings-web-chat.md](d17-email-warnings-web-chat.md) |
 | D18 | Qwen3-Embedding-4B at Q4_K_M in llama.cpp (provisional, builder's call) | [d18-embedding-model-size.md](d18-embedding-model-size.md) |
 | D19 | Qwen3-8B Q4_K_M as the chat model since 2026-12-16 (was 4B), 4 CPUs, thinking off | [d19-chat-model.md](d19-chat-model.md) |
@@ -33,7 +33,7 @@ gives reasons, so those files say "not stated" instead of guessing.
 | D21 | Long-term memory as explicit "remember" notes per user (provisional) | [d21-long-term-memory.md](d21-long-term-memory.md) |
 | D22 | Chat page behind a shared token, one answer at a time (provisional; LAN-wide since the user's 2026-12-16 override) | [d22-chat-access.md](d22-chat-access.md) |
 | D23 | ~~Prefect UI shows every worker job~~ (removed for good 2026-12-16, user's request) | [d23-prefect-job-monitoring.md](d23-prefect-job-monitoring.md) |
-| D24 | Anomalies in `roam353_report_celcom.data_em` from the product's threshold rules, explained on the chat page (approved, not built) | [d24-data-em-anomalies.md](d24-data-em-anomalies.md) |
+| D24 | Anomalies in `roam353_report_celcom.data_em` from the product's threshold rules, explained on the chat page (built, phase 5) | [d24-data-em-anomalies.md](d24-data-em-anomalies.md) |
 
 ## Open questions
 Things the proposal leaves open. Each becomes a decision file once answered.

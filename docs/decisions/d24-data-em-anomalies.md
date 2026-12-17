@@ -1,10 +1,10 @@
 ---
 components: [scheduler, worker, clickhouse, qdrant, chatbot]
-status: approved, not built
+status: built (phase 5, branch feat/data-em-anomalies)
 ---
 # D24: Anomalies in `roam353_report_celcom.data_em`, explained on the chat page
 
-> **Approved 2026-12-17, not built yet.** It replaces the phase 3 ClickHouse threshold checks
+> **Approved and built 2026-12-17** ([phase 5 plan](../development/backlog/implementation-plan/phase-5-data-em-anomalies.md)). It replaces the phase 3 ClickHouse threshold checks
 > and supersedes [D16](d16-clickhouse-testenv.md). Items marked *(builder's call)* can change without asking;
 > *unverified* means inferred from the data, not confirmed by the roam353 team.
 

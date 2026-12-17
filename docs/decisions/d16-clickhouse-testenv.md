@@ -1,7 +1,11 @@
 ---
 components: []
+status: superseded by D24
 ---
 # D16: Phase 3 tests run against ClickHouse in the `clickhouse-testenv` image
+
+> **Superseded 2026-12-17 by [D24](d24-data-em-anomalies.md).** The phase 3 checks and the test ClickHouse
+> script were removed; tests use a fake ClickHouse and live runs read the real cluster. Kept as history.
 
 - **Decision:** The test ClickHouse for phase 3 runs in a container from the existing testbed image
   `clickhouse-testenv:almalinux9-systemd`.

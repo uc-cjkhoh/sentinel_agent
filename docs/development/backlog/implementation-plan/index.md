@@ -7,8 +7,8 @@ components: []
 > the user's model roles) to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for
 > tracking.
 
-**Goal:** Build Sentinel Agent in four phases: foundations, Zabbix-to-email warnings, ClickHouse checks with
-incident memory, and the chatbot on a web page.
+**Goal:** Build Sentinel Agent in phases: foundations, Zabbix-to-email warnings, incident memory, the chatbot
+on a web page, and (phase 5) anomalies in ClickHouse `data_em`. Phase 3's ClickHouse checks were replaced by phase 5.
 
 **Architecture:** One Python 3.14 package `sentinel` with entry points (receiver, worker, scheduler, migrate,
 web), run under Docker Compose on the testbed. A FastAPI receiver writes jobs to a MariaDB table; workers
@@ -29,7 +29,7 @@ and decisions [D1-D22](../../../decisions/README.md).
 | 2. Zabbix to email | [phase-2-zabbix-to-email.md](phase-2-zabbix-to-email.md) | done; merged into `main`, tag `v0.2.0`; only the real-relay check is left (open question 9) |
 | 3. ClickHouse checks and incident memory | [phase-3-checks-and-memory.md](phase-3-checks-and-memory.md) | done; merged into `main`, tag `v0.3.0`; production ClickHouse waits on open question 4 |
 | 4. Chatbot | [phase-4-chatbot.md](phase-4-chatbot.md) | done; merged into `main`, tag `v0.4.0`; access rules provisional (D22, open question 8) |
-| 5. Anomalies in `data_em` | [phase-5-data-em-anomalies.md](phase-5-data-em-anomalies.md) | planned ([D24](../../../decisions/d24-data-em-anomalies.md)); waits on a read-only ClickHouse account before anything runs on a schedule |
+| 5. Anomalies in `data_em` | [phase-5-data-em-anomalies.md](phase-5-data-em-anomalies.md) | built on branch `feat/data-em-anomalies`, run end to end on the real cluster 2026-12-17; merge and tag `v0.5.0` wait on the user ([D24](../../../decisions/d24-data-em-anomalies.md)); `scheduler` and `worker-checks` stay stopped until a read-only ClickHouse account exists |
 
 Phases 3 and 4 depended on open questions 1, 2, 6, 7 and 8; they were answered provisionally by measurement
 and builder's calls (D18-D22) during the unattended run and wait for the user's confirmation.
@@ -46,7 +46,7 @@ and builder's calls (D18-D22) during the unattended run and wait for the user's 
   No hand-written `[tool.*]` sections: ruff, mypy, pytest run on defaults, so every dependency without inline
   types gets its stub package added with it (`uv add --dev types-...`, e.g. `types-pyyaml` with `pyyaml`).
 - **Hand-written files** are marked **(H)** in each task: `Dockerfile`, `compose*.yaml`, `.dockerignore`,
-  Zabbix and ClickHouse setup scripts, rule files.
+  Zabbix setup script.
 - **Check commands** (all must pass before every commit):
   `uv run ruff format --check . && uv run ruff check . && uv run mypy src && uv run pytest`.
 - **Tests.** Tests first for logic. Unit tests need nothing running. Integration tests need the compose
@@ -60,7 +60,7 @@ and builder's calls (D18-D22) during the unattended run and wait for the user's 
 - **Values from the spec.** Severity floor `high`; storm guard 10 notifications per 300 s; retries start at
   10 s, double, cap 600 s, `dead` after 8 attempts; lock timeout 300 s; done jobs deleted after 14 days, dead
   after 90; Zabbix dedup key `zabbix:<event_id>:<event_value>`; responses 202 new, 200 duplicate, 401, 422, 413.
-- **Shared host.** The testbed is also production: stop test stacks (`zabbix-test`, test ClickHouse) when not
+- **Shared host.** The testbed is also production: stop test stacks (`zabbix-test`, `mail-test`) when not
   testing; never `docker system prune` or remove volumes you did not create.
 - **Docs.** Each phase ends with a `[KB]` task that moves built behaviour into the KB as current state,
   trims this plan, and commits.

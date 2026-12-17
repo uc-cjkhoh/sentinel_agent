@@ -4,7 +4,7 @@ status: built (phases 1-4)
 ---
 # Design
 
-**All phases built (receiver, worker, emails, ClickHouse checks, incident memory, chatbot page).** The reference for whoever builds Sentinel Agent. Big picture:
+**All phases built (receiver, worker, emails, incident memory, chatbot page, data_em anomalies).** The reference for whoever builds Sentinel Agent. Big picture:
 [overview.md](overview.md). Files to create: [code-layout.md](code-layout.md). Tables:
 [../reference/database-schema.md](../reference/database-schema.md). Items marked *(builder's call)* were
 chosen while designing and can be changed without asking. Everything else was decided by the user or comes
@@ -20,7 +20,9 @@ database data that Zabbix does not cover, and keeps a history of incidents for t
 1. Every Zabbix problem and recovery at or above the set severity reaches the recipients by email once (in a rare
    crash, twice; see the at-least-once note under Behaviour rules).
 2. No alert is lost when a Sentinel Agent service restarts or crashes.
-3. Rule checks on ClickHouse data raise the same kind of warning as Zabbix problems.
+3. Each new batch day of `roam353_report_celcom.data_em` in ClickHouse is checked against the product's own
+   threshold rules; anomalies are stored, sent as one summary email per day, and answerable on the chat page
+   ([D24](../decisions/d24-data-em-anomalies.md)).
 4. Incident history is stored in Qdrant from phase 3, so the chatbot has context on day one.
 5. The chatbot (phase 4) explains a warning from that history, using a model on our own server.
 
@@ -64,8 +66,9 @@ dropped because its chatbot needed a route in from the internet, Azure registrat
 |---|---|---|
 | 1. Foundations | Code repo, tools, settings, MariaDB tables, queue code, basic compose file | The check commands pass; migrations apply to a fresh MariaDB container |
 | 2. Zabbix to email | Receiver, worker, Zabbix webhook media type, email notifier, storm guard, Dockerised test Zabbix ([D15](../decisions/d15-dockerised-test-zabbix.md)), Mailpit test mailbox | A problem raised in the test Zabbix and its recovery each arrive once as an email in the test mailbox |
-| 3. ClickHouse checks and incident memory | Scheduler, threshold rule files, ClickHouse source, embedding service, Qdrant indexer (incident records only), test ClickHouse in `clickhouse-testenv` ([D16](../decisions/d16-clickhouse-testenv.md)) | A rule breach sends a warning email; every incident is searchable in Qdrant |
+| 3. Incident memory | Embedding service, Qdrant indexer (incident records). Its ClickHouse threshold checks were replaced by phase 5 | Every incident is searchable in Qdrant |
 | 4. Chatbot | LLM runtime, LangGraph chatbot, web chat page, checkpointer, long-term memory | A user asks about a warning on the chat page and gets an answer based on the stored history |
+| 5. data_em anomalies ([D24](../decisions/d24-data-em-anomalies.md)) | Batch discovery, ClickHouse cluster source, threshold rules from `thresholds`, hourly aggregates and anomalies in MariaDB, `data_insights` in Qdrant, summary email, chatbot DATA records | The 8 test days are processed, their anomalies emailed and answered about on the chat page |
 
 Phase 4 was built with a provisional answer to open question 8 ([D22](../decisions/d22-chat-access.md)):
 the page is reachable on the testbed only, behind a shared token.
@@ -75,7 +78,7 @@ the page is reachable on the testbed only, behind a shared token.
 |---|---|---|---|
 | Receiver | `sentinel receiver` | 2 | FastAPI. Checks the token and the input, adds one job, returns 202. Nothing else. |
 | Worker | `sentinel worker --lanes ...` | 2 | Takes jobs, runs the handler for the job type, marks them done or retries. |
-| Scheduler | `sentinel scheduler` | 3 | Adds a `clickhouse_check` job for each rule when it is due. Never runs checks itself. |
+| Scheduler | `sentinel scheduler` | 5 | Polls ClickHouse `system.parts` and adds an `em_day` job for each new or changed batch day once it has settled. Never runs checks itself. |
 | Migrations | `sentinel migrate` | 1 | Applies Alembic database migrations to MariaDB. |
 | Web | `sentinel web` | 4 | Serves the chat page and its chat endpoint, and passes each question to the chatbot. Separate from the receiver. |
 | MariaDB | compose service | 1 | Queue, incidents, notifications. |
@@ -90,7 +93,9 @@ the page is reachable on the testbed only, behind a shared token.
 | `generic_event` | Receiver | Same as above for other components using the `/events` contract | `alerts` |
 | `notify_email` | Worker | Apply the storm guard, build the email, send it through SMTP, record it | `alerts` |
 | `notify_digest` | Worker, when the storm guard holds an email | At the end of the window, send one summary email of the held ones | `alerts` |
-| `clickhouse_check` | Scheduler | Run the rule's limited read-only query, compare, open or close an incident | `checks` |
+| `em_day` | Scheduler | Aggregate one `data_em` day per hour (read-only), store it, evaluate the threshold rules, record anomalies, queue the two jobs below | `checks` |
+| `index_em_day` | Worker, after `em_day` | Embed the day summary, its anomalies and the table cards into `data_insights` | `slow` |
+| `em_day_mail` | Worker, after `em_day` | One summary email for the day, if it has anomalies | `alerts` |
 | `index_incident` | Worker, after an incident changes | Build the incident text, turn it into a vector, save it in Qdrant | `slow` |
 
 Each lane has its own worker process in compose (`worker-alerts`, `worker-slow`, ...), so embedding or LLM work
@@ -155,16 +160,17 @@ swapping llama.cpp for vLLM later is only a settings change.
 - **Recovery with no incident** (Sentinel was down, the problem was filtered out, or the problem job is still
   waiting for a retry): a resolved placeholder incident is recorded (`detail.recovery_only = true`) and no email
   is sent. If the problem job runs later, it is a repeat and does nothing.
-- **ClickHouse checks:** one `clickhouse_check` job per rule and slot (`check:<rule id>:<epoch // interval_s>`);
-  query limits are in the read-only user's server profile, the app accepts exactly one numeric value, and no
-  value changes nothing. Details: [metrics-monitoring.md](../concepts/metrics-monitoring.md#clickhouse-rules).
+- **data_em batches:** a day is queued once its row count has not changed for `SENTINEL_BATCH_SETTLE_S`
+  (1800 s); a reload queues it again and re-checks the next day; days present on the first poll send no email
+  unless `SENTINEL_BATCH_EMAIL_BACKFILL`. Every query passes parameters and, unless the account is itself
+  read-only, `readonly=1` with limits. Details: [metrics-monitoring.md](../concepts/metrics-monitoring.md#data_em-anomalies)
+  and [D24](../decisions/d24-data-em-anomalies.md).
 - **Incident memory:** every incident change queues `index_incident` on lane `slow`. Details:
   [ai-chatbot.md](../concepts/ai-chatbot.md#incident-memory-built).
 - **Chatbot:** questions, notes, prompts and limits as in [ai-chatbot.md](../concepts/ai-chatbot.md#how-a-question-is-answered-built);
   access as in [D22](../decisions/d22-chat-access.md). Exactly one `web` process.
-- **Known limits from the phase 3 review** *(not fixed)*: a renamed or deleted ClickHouse rule leaves the
-  incident it opened open for ever; with more than one `slow` worker, two index jobs for one incident can land
-  out of order (run exactly one `worker-slow`).
+- **Known limit from the phase 3 review** *(not fixed)*: with more than one `slow` worker, two index jobs for
+  one incident can land out of order (run exactly one `worker-slow`).
 - **One `alerts` worker** *(builder's call)*: the storm count and a flap reopen are read-then-write without a
   lock, so compose runs exactly one `worker-alerts`. Scaling it out needs a lock first.
 - **Retries:** wait 10 s, then double the wait each time up to 10 minutes; `dead` after 8 tries. A try is
@@ -180,7 +186,8 @@ swapping llama.cpp for vLLM later is only a settings change.
   `.env`.
 - Secrets: receiver tokens, the SMTP password (if the relay needs a login), MariaDB and ClickHouse passwords,
   the Zabbix API token (phase 3, read-only user). Never logged; the logger hides known secret fields.
-- ClickHouse uses a read-only account; MariaDB uses an app account that can only reach the Sentinel database.
+- ClickHouse should use a read-only account (until one exists, the app sends `readonly=1` with every query);
+  MariaDB uses an app account that can only reach the Sentinel database.
 
 ## Watching Sentinel Agent itself *(builder's call)*
 `GET /healthz` (process running, database reachable) and `GET /healthz/queue` (pending, processing, dead counts,
@@ -189,7 +196,7 @@ Zabbix problem like any other system.
 
 ## Testing
 - Unit tests for code with no outside calls: reading payloads, repeat keys, retry waits, storm guard, email
-  building, rule checks.
+  building, threshold rules, data_em roll-up and rule evaluation, texts, dates in questions.
 - Integration tests against the compose MariaDB container: adding jobs, two workers taking jobs with
   `SKIP LOCKED`, recovery after a lock times out, retries, the dead state.
 - Tests use fakes for SMTP, Zabbix, ClickHouse, embeddings and the LLM. No test touches a real system.
@@ -224,4 +231,4 @@ against a fake first.
 
 ## Left to the builder
 Library versions, how modules split below the layout in [code-layout.md](code-layout.md), log format, email
-style, chat page look, and the exact rule-file format, as long as the rules above hold.
+style and chat page look, as long as the rules above hold.

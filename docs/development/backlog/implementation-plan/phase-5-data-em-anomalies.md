@@ -3,6 +3,19 @@ components: [scheduler, worker, clickhouse, qdrant, chatbot]
 ---
 # Phase 5: anomalies in `data_em` Implementation Plan
 
+> **Built 2026-12-17** on branch `feat/data-em-anomalies` (code commits `9d21ab8`..`a96fab6`, 315 tests), not
+> merged yet: merge into `main` and tag `v0.5.0` wait on the user.
+>
+> **Sign-off (Task 13, real cluster, read only):** 8 days queued on the first poll; `em_day` 4-6 s per day
+> (ClickHouse about 2 s per 20M rows); stored hourly totals equal ClickHouse `count()` for every day
+> (158,268,134 rows); 162 anomalies (18, 22, 22, 23, 19, 28, 14, 16), rules 2,096 read, 2,086 used, 10
+> duplicates; 8 emails in Mailpit; `data_insights` 176 points (6 cards + 8 days + 162 anomalies), about 90 s
+> per day to index. Chat: all 8 countries of 6 August listed, 5 August explained with stored numbers, "What is
+> in data_em?" answered from its card, 1 September "no data". Three defects found and fixed in the run:
+> `web` had no compose database URL (`83efb5c`); dated answers named one country and table questions got no
+> card, and a MariaDB error failed the whole answer (`a96fab6`). Afterwards: test settings reverted, Mailpit,
+> `scheduler` and `worker-checks` stopped (a read-only account is still needed, D24).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for
 > tracking.

@@ -1,6 +1,6 @@
 ---
 components: [embeddings, vectorstore, llm, chatbot, web]
-status: built (phases 3-4)
+status: built (phases 3-5)
 ---
 # AI chatbot
 
@@ -38,6 +38,33 @@ then given to the model with the question.
   not indexed since their last change (or all of them).
 - The Zabbix API user has its own role: only `trigger.get`, `history.get` and `hostgroup.get`, no UI and no
   actions (acknowledging and scripts are refused, seen on the test Zabbix).
+
+## data_em records (built, phase 5)
+[D24](../decisions/d24-data-em-anomalies.md). Collection `data_insights` (`SENTINEL_INSIGHTS_COLLECTION`,
+same embedding model and size as incidents), filled by the `index_em_day` job after each batch day:
+- one **day summary** per day (rows, hours, events and success rate, the countries with most events, anomaly
+  count by severity, rules skipped);
+- one **anomaly record** per anomaly (rule, country, RAT, home network, hour, value against the hour before,
+  change, threshold, severity, top failure codes then and before), with `anomaly_id` in its payload;
+- six **table cards** that say what `data_em` and its lookup tables hold, so "what is in data_em?" finds an
+  answer without any query.
+
+Point ids are a UUID made from a stable key, so a rerun overwrites; records of anomalies a rerun removed are
+deleted. On a question:
+1. A question that names a table or column (`data_em`, `thresholds` or "threshold rules", `status_type`,
+   `op_code`, `rat_type`, `sys_country_profile`) gets that table's card, at most 2. Vector search alone
+   cannot do this: the cards score 0.40-0.46 against such questions and "hi" scores 0.39-0.42.
+2. If it names a date ("2026-08-05", "5 Aug", "August 5th", "Sep 1, 2025"; a missing year is taken from the
+   batch days stored, only when they all share one year; "yesterday" and "5/8" are not read), that day's
+   anomalies are read from MariaDB: first a digest counting all of them by country, RAT and home network, then
+   the strongest anomaly of each subject before any repeat (the strongest drops are often ties on one
+   subject). The `data_insights` search is limited to that day; otherwise it covers every record. If MariaDB
+   cannot be reached the answer goes on without these records.
+3. Up to 5 records (600 characters each) go into the prompt as `DATA records (data_em):`, labelled `[A<id>]`
+   (anomaly), `[D<date>]` (day digest or summary) or `[T]` (table card). The prompt says numbers about data_em come only from them, and to say
+   there is no data for a date none covers.
+4. The reply carries `anomaly_ids`; the route gains "Anomalies listed" and "Data searched" (R21) steps.
+   DATA records are not carried over to follow-up questions (incidents still are).
 
 ## How a question is answered (built)
 1. The page sends `{conversation_id, user, question}` with the `X-Sentinel-Token` header ([D22](../decisions/d22-chat-access.md)).
@@ -124,7 +151,18 @@ user id is declared, not verified (D22).
   unrelated messages ("hi", "thanks", "What is TPS?", payroll) score at most 0.45 and keep nothing; the api TPS,
   trigger-file and receiver questions find their incidents (0.67-0.69, 0.63-0.65, 0.505).
 
+## Seen working on data_em (2026-12-17)
+Against the 8 test days on the real cluster (162 anomalies): "Which countries had anomalies on 6 August?"
+listed all 8 countries the database holds for that day (38 s); "What went wrong on 5 August?" covered Russian
+Federation, Vanuatu, Peru and Uganda with their rates and failure codes as stored (102 s); "What is in
+data_em?" was answered from the table card (51 s); "Anything on 1 September?" said there is no data (10 s).
+Before the digest and the named cards, the first two named one country and the third invented an answer
+about CO2 emissions.
+
 ## Known limits
+- data_em answers use at most 5 records: a day's digest lists every country, but full detail (rates, failure
+  codes) reaches the model for at most 4 subjects. The model sometimes uses Markdown (`**`), which the page
+  shows as plain characters.
 - Qwen3-8B on 4 CPUs: 25-65 s per answer (4B was 5-30 s), one answer at a time for everyone. Retrieval returns at
   most 5 incidents, so questions about "all" incidents see only five ([D19](../decisions/d19-chat-model.md)).
 - The model sometimes gets details wrong: in one answer it said "All times are in Malaysia time" while the
