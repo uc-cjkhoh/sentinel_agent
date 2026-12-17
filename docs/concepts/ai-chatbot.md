@@ -127,9 +127,47 @@ deleted. On a question:
    out, why incidents were or were not carried over) and `ms`. The step-by-step table is in topology.md. A note
    to remember shows routed, note embedded, note saved; a refused note shows only routed and note refused. Steps
    hold counts, ids, scores, sizes and timings, never question, note, record or prompt text, and the route is
-   never sent to the model. The page adds "Sent" and "Shown" (network and page time out of the round trip) and
-   shows the route, open, under every answer. Error replies (401, 422, 429, 503) carry no route, so the page
-   shows only "Sent" and "Refused" (or "Failed" when the server cannot be reached).
+   never sent to the model. Since [D25](../decisions/d25-chat-route-full-texts.md) the live step events also
+   carry those texts (`payload`), shown folded under each step, "Prompt built" with every message passed to
+   the model; the route itself (also as saved in the checkpoint) and the logs still hold none. The
+   checkpoint state has held the retrieved records (`incidents`, `carried`, `data`) since phases 4-5. The page adds "Sent" and "Shown" (network and page time out of the round trip).
+   Error replies (401, 422, 429, 503) carry no route, so the page shows only "Sent" and "Refused" (or "Failed"
+   when the server cannot be reached).
+7. **The route is shown live** (2026-12-17). The page asks through `POST /api/chat/stream`, which answers in
+   NDJSON: `Chatbot.ask(..., on_event)` runs the graph with `stream_mode=["custom", "values"]`, and `step()`
+   publishes each step through LangGraph's stream writer the moment it is made (outside a graph run it
+   publishes nothing). Just before the chat model is called, a `running` event ("Model answering", R22) says
+   the slow step has started. `web` sends `Received` and `Admitted` at once, then the chatbot's steps as they
+   come, `Reply sent`, and one `answer` event (or one `error` event with the friendly "not available" text if
+   the graph fails after streaming began). The answer runs in its own thread that frees the answer slot when
+   it ends, so a browser that leaves mid-answer does not let a second answer start. `POST /api/chat` is kept,
+   unchanged, for scripts.
+8. **The page** looks like ChatGPT's: a dark left sidebar (New chat, Process route, this chat's questions,
+   the user and Sign out), the chat in the middle with the model's name at the top ("Sentinel
+   Qwen3-8B-Q4_K_M" and a green dot; "model unavailable" with a red one when `llm` does not answer
+   `GET /api/info`), user messages in grey bubbles on the right, answers on the left as plain text, and a
+   rounded composer (Enter sends, Shift+Enter a new line). The right sidebar, "Process route", fills in
+   step by step while the question is answered: a spinner and a running timer on the step in progress, a
+   tick, the R number and the time on each finished step, with what it took in and gave out. Each answer
+   keeps its route: clicking an answer, its "View route" link or its question in the left sidebar shows that
+   route again. Under each answer: the model's name (or "answered without the chat model" for notes and
+   digest replies), the round-trip time and "View route". Light or dark follows the system setting; under
+   1180 px the route sidebar floats over the chat, under 800 px the left one does too. All text still goes
+   in with `textContent`; icons are inline SVG in `chat.html` and a `<template>`, with no inline styles
+   (CSP `style-src 'self'`). Every colour and size is a token in `chat.css`'s `:root`.
+   Answers are formatted (`renderAnswer` in `chat.js`, 2026-12-17, user's request), still without HTML: the
+   page builds `p`, `ul`/`ol`/`li`, `strong` and `code` elements and fills them with `textContent`. Lines
+   starting `-`, `*`, `•`, `1.` or `1)` become list items, one per line, and indented ones nest; a list
+   squeezed into one line ("...: 1. a 2. b 3. c", "...: - a - b") or a `;`-separated run after a colon
+   (the digest's "by partner country" counts) is split one item per line; `#` lines become bold headings,
+   `**bold**` and `` `code` `` are kept, a blank line starts a new paragraph. Prose with semicolons and no
+   "head:" stays as it is. The prompt still asks for plain text, yet Qwen3-8B answers lists with `1.` lines
+   and `**bold**` (seen 2026-12-17), so those now show as a list and bold instead of stars. Shell height
+   (decision): fixed to the window; the page never scrolls, the thread and both sidebars scroll inside.
+   Each step with texts (D25) has a folded "Full texts: N parts, M characters", and each part (a message,
+   a record, a note) folds again, its text in a box that scrolls inside; what is opened stays open while the
+   next steps stream in, and the list follows new steps only if the reader is at its bottom. The panel's
+   "<>" button widens it from 360 to 640 px for long prompts.
 
 The thread id is `<user>:<conversation id>`, so one user cannot open another's conversation by its id. The
 user id is declared, not verified (D22).
@@ -187,6 +225,36 @@ Live page after `web` was rebuilt with `16b7649` (2026-12-17): "Is there any err
 answered from the digest of 2026-08-08 (16 anomalies, 3 strongest shown) in 1.3 s; "hi" still went to the
 model (19 s); the suggested "anomalies in Russian Federation on 2026-08-08" was answered by the model from the
 dated records, rightly (7: GSM Celcom 6, UMTS Celcom 1; 69 s).
+
+## Live route and new page (2026-12-17)
+The rebuilt `web` container, with lines timestamped as they arrived (`urllib`, no browser): Received,
+Admitted and Routed at 0.02 s, Question embedded at 1.14 s, the four search and prompt steps by 1.16 s,
+`running` "Model answering" at 1.16 s, Model answered at 11.16 s, then Conversation saved, Reply sent and
+the answer at 11.20 s. So the steps arrive as they happen; `BaseHTTPMiddleware` (the security headers) does
+not hold the stream back. `/api/info` gave `{"model": "Qwen3-8B-Q4_K_M"}`. Headless Chromium (throwaway
+node:22-alpine container with Chromium and puppeteer-core, `--rm`) against the real page at 1440 and 420 px,
+dark: sign-in, empty chat with the model name, "Any anomalies?" (digest, 1.1 s, "answered without the chat
+model"), then "What does TPS mean in our monitoring?" with the sidebar showing "Model answering" and its
+timer mid-answer, then 14 steps "Done" (17-53 s; the model step varies with load). Only console error: a
+404, and `GET /favicon.ico` does answer 404 (the page has no icon), so presumably that one.
+Then the rule's browser check, every `/api/*` call mocked in the browser (no token, no backend): dark and
+light at 1440 px, light at 1024 px, dark at 390 px with each sidebar open. In all four: the route sidebar shows
+"Working" with its timer while the reply is held back, then 11 steps "Done"; `<img onerror>` in the question,
+the answer and a step detail shown as text (no `img` in the page, the handler never ran); `**bold**` shown
+literally; no text overflowing its box, nothing off screen, the page itself never scrolls; no console errors.
+(Since the formatter, `**bold**` shows bold.) Formatter, same kind of mocked check in dark and light: the two
+real replies (an `ol` of 3 with bold ids; an `ol` of 4), the digest (its `;` run a `ul` of 4, the strongest
+drops a `ul` of 2), "...: 1. a 2. b 3. c" and "...: - a - b - c" (3 items each), a nested list (2 under the
+first), prose with semicolons (one paragraph, untouched), `<img onerror>` in text, an item and bold (shown as
+text, never ran). The final change, explicit bullet markers (`disc`, then `circle` when nested), was checked
+only as served CSS, not in a browser (*unverified*).
+Full texts (D25), mocked in the page (`fetch` replaced by a delayed stream; no token, no backend) at 1440 px
+dark (wide panel, 640 px) and 390 px light: "Full texts" of Prompt built and its 5963-character user message,
+opened while the model step was still running, stayed open through the next events and after the answer; the
+message scrolls inside its box, inside the panel; `<img onerror>` in the messages, question and reply shown as
+text and never ran; the page did not scroll. Live as `claude-check`: the two messages shown summed to 2016
+characters, the route's own count; the answer came 36 s later. Alpine's default mirror was too slow on the
+testbed that day; the throwaway container used `dl-cdn.alpinelinux.org`.
 
 ## Known limits
 - "clickhouse" alone is enough for the reply written without the model, so "Any incidents from

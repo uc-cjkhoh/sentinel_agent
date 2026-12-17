@@ -131,9 +131,16 @@ time in UTC and a link back to Zabbix. The `Message-ID` is fixed per incident an
 email is a reply to the problem email (`In-Reply-To`, `References`), so mail clients group them.
 
 **User to chat page** (phase 4). `sentinel web` serves `GET /` (one HTML page with a little plain
-JavaScript, external `chat.js` and `chat.css` under a strict CSP) and `POST /api/chat`
-(`{conversation_id, user, question}` in, `{answer, incident_ids, route}` out; `route` lists the steps the
-question went through with the relationship each crosses (R19-R23 in topology.md), input, output and timing, shown under the answer). The token header, body size, question
+JavaScript, external `chat.js` and `chat.css` under a strict CSP; laid out like a ChatGPT page: a left
+sidebar with New chat and this chat's questions, the chat model's name at the top of the chat, a right
+"Process route" sidebar) and `POST /api/chat/stream` (`{conversation_id, user, question}` in; out, one JSON
+event per line: each route step as it finishes, a `running` event before the chat model is called, then
+`{answer, incident_ids, anomaly_ids, route}`; `route` lists the steps the question went through with the
+relationship each crosses (R19-R23 in topology.md), input, output and timing, shown live in the sidebar).
+With `SENTINEL_CHAT_SHOW_PROMPT` (default on, [D25](../decisions/d25-chat-route-full-texts.md)) the live
+step events also carry the full texts each step read or sent, every message of the prompt included.
+`POST /api/chat` gives the same reply as one JSON object at the end, and `GET /api/info` names the chat model
+(from `llm`'s `/v1/models`). The token header, body size, question
 (plain text, 1-2000 characters), busy lock and per-user rate limit are checked before the question reaches the
 prompt; the page shows the answer with `textContent`, never as HTML. Access and user identity:
 [D22](../decisions/d22-chat-access.md) (provisional).

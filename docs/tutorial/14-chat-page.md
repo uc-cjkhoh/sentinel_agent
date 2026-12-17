@@ -319,9 +319,11 @@ Three files, no framework, nothing to build. The HTML is the real file.
 
 `defer` runs the script after the page is read. `aria-live` makes screen readers announce new answers.
 
-The real `chat.js` is 173 lines; about half draws the route under each answer. Taken out: `span`, `seconds`,
-`addRoute`, `text` and `serverSteps`, and the "Sent", "Shown", "Refused" and "Failed" steps in `ask`. The first
-comment line loses "and route step". Everything else is the real file.
+This is the page as first built, with the route left out. Since 2026-12-17 the real page is laid out like
+ChatGPT (two sidebars, the model's name at the top) and reads its answer from `POST /api/chat/stream`, which
+sends each route step as it happens, so the real `chat.js` (about 400 lines) is mostly that sidebar
+([concepts/ai-chatbot.md](../concepts/ai-chatbot.md), points 7 and 8). The small version below is still the
+right first step: one request, one answer, `textContent` only.
 
 ```javascript
 // file: src/sentinel/web/static/chat.js
@@ -578,9 +580,10 @@ from the image. That is why the folder must exist and belong to `sentinel` in th
 which does not run as root, could not write its SQLite file.
 
 ### Step 6: tests
-The real test file, minus two things that belong to the route: the test `test_route_wraps_the_chatbot_steps`, and the
-lines in two other tests that check the route and the `addRoute` function. It lives in `tests/integration/` but needs
-neither MariaDB nor Qdrant: the chatbot is a fake.
+The real test file as first built, minus two things that belong to the route: the test
+`test_route_wraps_the_chatbot_steps`, and the lines in two other tests that check the route. (The real file now
+also tests the live stream and `/api/info`: 19 tests.) It lives in `tests/integration/` but needs neither MariaDB
+nor Qdrant: the chatbot is a fake.
 
 ```python
 # file: tests/integration/test_web.py
@@ -808,11 +811,11 @@ Commit and tag: `git add -A && git commit -m "feat: chat page" && git tag v0.2.0
 ## Where this is in the real project
 | Mini Sentinel | Real code repository |
 |---|---|
-| `src/sentinel/web/app.py`, `static/chat.js`, `static/chat.css` | Same paths; the real files also build and draw the route of every question |
-| `src/sentinel/web/static/chat.html` | Same path, same file |
-| `tests/integration/test_web.py` | Same path; also tests the route |
+| `src/sentinel/web/app.py`, `static/chat.js`, `static/chat.css` | Same paths; the real files also stream the route of every question (`/api/chat/stream`), name the model (`/api/info`) and draw a ChatGPT-like page with a live "Process route" sidebar |
+| `src/sentinel/web/static/chat.html` | Same path; the real page has the two sidebars and the model name |
+| `tests/integration/test_web.py` | Same path; also tests the route, the stream and `/api/info` |
 | `sentinel web`, service `web`, volume `sentinel-chat` | Same, in `cli.py` and `compose.yaml` |
-| The route under each answer, step by step | [topology.md, client route](../architecture/topology.md#client-route-one-chat-question), [concepts/ai-chatbot.md](../concepts/ai-chatbot.md) |
+| The route of each answer, step by step, live | [topology.md, client route](../architecture/topology.md#client-route-one-chat-question), [concepts/ai-chatbot.md](../concepts/ai-chatbot.md) |
 | Who may use the page | Open question 8; [D22](../decisions/d22-chat-access.md) until then |
 
 Next: [chapter 15, test, ship and operate](15-test-ship-operate.md).

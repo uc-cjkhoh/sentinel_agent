@@ -199,8 +199,8 @@ A production SMTP relay would use STARTTLS (setting `SENTINEL_SMTP_STARTTLS`); n
 | worker-slow | container, profile `checks` | `sentinel worker --lanes slow` | none | running | `index_incident` jobs (Zabbix values, embedding, Qdrant upsert) and `index_em_day` jobs (`data_insights`) |
 | embeddings | container, profiles `checks`, `chat` | `ghcr.io/ggml-org/llama.cpp:server`, Qwen3-Embedding-4B Q4_K_M, 3 vCPU | `0.0.0.0:8090` to `8080` | running | Turns text into vectors (`/v1/embeddings`) |
 | qdrant | container, profiles `checks`, `chat` | `qdrant/qdrant:latest` | `0.0.0.0:6333` to `6333` (gRPC `6334` not published, not used) | running | Collections `incident_context` (one point per incident), `chat_memory` (notes per user) and `data_insights` (data_em days, anomalies, table cards); volume `sentinel-qdrant` |
-| llm | container, profile `chat` | `ghcr.io/ggml-org/llama.cpp:server`, Qwen3-8B Q4_K_M, 4 vCPU, thinking off | `0.0.0.0:8091` to `8080` | running | Chat model (`/v1/chat/completions`), one request at a time |
-| web | container, profile `chat` | `sentinel web --host 0.0.0.0` | `0.0.0.0:8092` to `8092` | running | Chat page, `/api/chat` behind `SENTINEL_WEB_TOKEN`, the LangGraph chatbot; volume `sentinel-chat` |
+| llm | container, profile `chat` | `ghcr.io/ggml-org/llama.cpp:server`, Qwen3-8B Q4_K_M, 4 vCPU, thinking off | `0.0.0.0:8091` to `8080` | running | Chat model (`/v1/chat/completions`), one request at a time; `/v1/models` names the loaded file |
+| web | container, profile `chat` | `sentinel web --host 0.0.0.0` | `0.0.0.0:8092` to `8092` | running | Chat page; `/api/chat`, `/api/chat/stream` (live route) and `/api/info` (model name) behind `SENTINEL_WEB_TOKEN`; the LangGraph chatbot; volume `sentinel-chat` |
 | app | container, profile `tools` | `sentinel ...` one-off (`migrate`, `index-missing`) | none | runs only when called | Schema migrations and re-queuing missed index jobs |
 | Model files | host folder, mounted read-only | `/unified/user/cj/ai_agent/sentinel_models` | none | n/a | GGUF files for `embeddings` and `llm` |
 | ClickHouse cluster | outside the testbed, `ch_cluster`: 10.168.49.13 and .14, one shard, two replicas | ClickHouse 26.8 | `8443` HTTPS (8123 and 9000 closed) | running (not ours), queried 2026-12-17 | Holds `roam353_report_celcom.data_em` and its `thresholds` rules; read only. The account in use can write, so every query sends `readonly=1` |
@@ -240,10 +240,10 @@ they keep their numbers and reach the real ones. R8 and R13 reach the real Click
 | R16 | worker-slow | embeddings | `8080`, HTTP `POST /v1/embeddings` | Turns the incident text, or a day's summary, anomalies and table cards, into vectors |
 | R17 | worker-slow | qdrant | `6333`, HTTP | Upserts the incident into `incident_context` (point id = incident id); upserts a day's records into `data_insights` and deletes those of removed anomalies |
 | R18 | Browser | sshd | `22`, SSH | Optional: `ssh -L 8092:127.0.0.1:8092 unified@10.168.50.40` encrypts the same requests |
-| R19 | Browser | web | `8092`, HTTP `GET /`, `/static/*`, `POST /api/chat` | The browser opens `http://10.168.50.40:8092` directly over the LAN (or through R18) |
+| R19 | Browser | web | `8092`, HTTP `GET /`, `/static/*`, `GET /api/info`, `POST /api/chat/stream` (the page), `POST /api/chat` | The browser opens `http://10.168.50.40:8092` directly over the LAN (or through R18) |
 | R20 | web | embeddings | `8080`, HTTP `POST /v1/embeddings` | Embeds the question (and a note to remember) once per turn |
 | R21 | web | qdrant | `6333`, HTTP | Searches `incident_context` and `data_insights` (limited to a date the question names); reads and writes the user's notes in `chat_memory` |
-| R22 | web | llm | `8080`, HTTP `POST /v1/chat/completions` | Sends the prompt with the found incidents and notes, gets the answer |
+| R22 | web | llm | `8080`, HTTP `POST /v1/chat/completions`, `GET /v1/models` | Sends the prompt with the found incidents and notes, gets the answer; asks the loaded model's name for `/api/info` (at most every 30 s) |
 | R23 | web | sentinel-chat volume | file (SQLite) | LangGraph `SqliteSaver` keeps each conversation (`user:conversation` thread) |
 | R24 | embeddings, llm | Model files | file, read-only mount | Load the GGUF model at start |
 | R25 | app | mariadb | `3306`, MySQL | `migrate` applies Alembic migrations; `index-missing` queues index jobs for unindexed incidents |
@@ -286,7 +286,10 @@ sequenceDiagram
   Note over B,W: optional R18: the same requests through an SSH tunnel, encrypted
   B->>W: R19 GET http://10.168.50.40:8092/ and /static/*, plain HTTP over the LAN
   W-->>B: chat page, asks once for token and user name
-  B->>W: R19 POST /api/chat with X-Sentinel-Token
+  B->>W: R19 GET /api/info with X-Sentinel-Token
+  W->>L: R22 GET /v1/models (at most every 30 s)
+  W-->>B: model name, shown at the top of the chat
+  B->>W: R19 POST /api/chat/stream with X-Sentinel-Token
   Note over W: 401 wrong token<br/>429 another answer in progress<br/>429 over 10 questions per user in 10 min
   alt message is "remember ..."
     Note over W: credential-looking note refused here
@@ -302,8 +305,8 @@ sequenceDiagram
     W->>L: R22 POST /v1/chat/completions<br/>system prompt, recent turns, notes and incidents as data, question
     L-->>W: answer (about 20-30 s)
     W->>V: R23 SqliteSaver writes the turn, thread user:conversation_id
-    W-->>B: answer, incident_ids and route (steps with timings)<br/>shown with textContent, never as HTML
   end
+  Note over W,B: every step above is streamed to the page as it finishes (one JSON line each),<br/>then the answer, incident_ids, anomaly_ids and the whole route; all shown with textContent
 ```
 
 The diagram is Mermaid like the one above; the numbered steps below say the same in words.
@@ -313,9 +316,13 @@ The diagram is Mermaid like the one above; the numbered steps below say the same
    `http://localhost:8092` instead.
 2. **Page (R19).** `web` serves `chat.html` and `/static/*`. The page
    asks once for the shared token and a user name ([D22](../decisions/d22-chat-access.md)).
-3. **Question (R19).** The page sends `POST /api/chat` with `{conversation_id, user, question}` and the
-   `X-Sentinel-Token` header. `web` answers 401 for a wrong token, 429 if another answer is in progress, and
-   429 after 10 questions per user in 10 minutes.
+   It then asks `GET /api/info` for the chat model's name, which `web` reads from `llm`'s `GET /v1/models`
+   (R22, cached 30 s; `null` when `llm` is down) and the page shows at the top of the chat.
+3. **Question (R19).** The page sends `POST /api/chat/stream` with `{conversation_id, user, question}` and
+   the `X-Sentinel-Token` header. `web` answers 401 for a wrong token, 429 if another answer is in progress,
+   and 429 after 10 questions per user in 10 minutes, all as plain JSON before any streaming starts.
+   `POST /api/chat` takes the same body and checks and answers with one JSON reply at the end; the page no
+   longer uses it.
 4. **Note instead of question.** A "remember ..." message is checked for credentials (refused if it looks
    like one), embedded (R20) and saved to the user's `chat_memory` (R21). The model is not called; the route
    ends here.
@@ -327,18 +334,24 @@ The diagram is Mermaid like the one above; the numbered steps below say the same
 7. **Answer (R22).** System prompt, recent turns, notes and incidents (marked as data), then the question go
    to `llm` (`POST /v1/chat/completions`); about 20-30 s on the testbed.
 8. **Save (R23).** `SqliteSaver` writes the turn under thread `<user>:<conversation_id>`.
-9. **Back (R19, R18).** The reply (`answer`, `incident_ids`, and `route`: each step above with what it found
-   and how long it took) returns the same way it came. The page shows the answer and, open under it, the route
-   with its own "Sent" and "Shown" steps added, all with `textContent`, never as HTML.
+9. **Back (R19, R18).** The reply is NDJSON (`application/x-ndjson`, one JSON event per line) and returns
+   the same way it came, while the question is answered: a `step` event as each step above finishes (what it
+   took in, gave out and how long it took), a `running` event just before the chat model is called, then
+   one `answer` event (`answer`, `incident_ids`, `anomaly_ids`, the whole `route`) or one `error` event. The
+   page shows the steps live in its "Process route" sidebar, with its own "Sent" and "Shown" steps added,
+   and the answer in the chat, all with `textContent`, never as HTML. The answer is made in its own thread:
+   if the browser goes away, it still finishes and the answer slot is freed only then.
 
 The route on the chat page labels each step with the R number above, so the page and this document can be
 read side by side. Renumbering an R here means changing it in the code as well (`chatbot/graph.py`,
-`web/app.py`, `web/static/chat.js`). Inputs and outputs give sizes and counts, never text. Checked live
-2026-12-16:
+`web/app.py`, `web/static/chat.js`). Inputs and outputs give sizes and counts, never text; since
+[D25](../decisions/d25-chat-route-full-texts.md) the live step events also carry each step's full texts, the
+whole prompt under "Prompt built", which the route itself still does not hold. Checked live
+2026-12-16 (and streamed live 2026-12-17):
 
 | Step | R | Input | Output |
 |---|---|---|---|
-| Sent (browser) | R19 | question typed (characters) | `POST /api/chat`: token, conversation id, user, question |
+| Sent (browser) | R19 | question typed (characters) | `POST /api/chat/stream`: token, conversation id, user, question |
 | Received | R19 | that request | question (characters), checked plain text |
 | Admitted | - | the user's recent question count, the one answer slot | slot taken |
 | Routed | - | message (characters) | branch retrieve, or remember for a note |
@@ -349,8 +362,8 @@ read side by side. Renumbering an R here means changing it in the code as well (
 | Prompt built | - | instructions, earlier messages, incidents, notes, the question | messages, characters |
 | Model answered | R22 | messages, characters, the 384-token limit | answer: tokens, characters, finished or cut off |
 | Conversation saved | R23 | this question and answer | checkpoint read and written, last 12 messages kept |
-| Reply sent | R19 | answer (characters), incident ids, the route | HTTP 200 JSON `{answer, incident_ids, route}` |
-| Shown (browser) | R19 | the JSON reply | answer and route on screen; network time in the detail |
+| Reply sent | R19 | answer (characters), incident ids, anomaly ids, the route | the `answer` event after the streamed steps (`/api/chat`: HTTP 200 JSON `{answer, incident_ids, anomaly_ids, route}`) |
+| Shown (browser) | R19 | the answer event | answer and route on screen; network time in the detail |
 
 A note shows Routed, Note embedded (R20: note, then a vector), Note saved (R21: note and vector, then one
 point in `chat_memory`), Conversation saved (R23). A refused note shows Routed and Note refused, both `-`.
@@ -374,7 +387,7 @@ Inside the Docker network the services use the second URL in each row; those are
 | Service | From the LAN (on the host, `127.0.0.1` works too) | Inside `sentinel_default` | Checked 2026-12-16 |
 |---|---|---|---|
 | Receiver | `http://10.168.50.40:8080`. Paths: `/webhooks/zabbix`, `/events`, `/healthz`, `/healthz/queue` | `http://receiver:8080` | `/healthz` 200 from another LAN machine |
-| Chat page | `http://10.168.50.40:8092`. Paths: `/`, `/api/chat`, `/healthz` | `http://web:8092` | `/healthz` 200 from another LAN machine |
+| Chat page | `http://10.168.50.40:8092`. Paths: `/`, `/api/chat/stream`, `/api/chat`, `/api/info`, `/healthz` | `http://web:8092` | `/healthz` 200 from another LAN machine |
 | Embeddings | `http://10.168.50.40:8090` (`/health`, `/v1/embeddings`) | `http://embeddings:8080` | `/health` 200 from another LAN machine |
 | LLM | `http://10.168.50.40:8091` (`/health`, `/v1/chat/completions`) | `http://llm:8080` | `/health` 200 from another LAN machine |
 | Qdrant | `http://10.168.50.40:6333` (`/healthz`), dashboard `http://10.168.50.40:6333/dashboard` | `http://qdrant:6333` | `/healthz` and `/dashboard/` 200 from another LAN machine |

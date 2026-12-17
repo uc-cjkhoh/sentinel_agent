@@ -966,9 +966,9 @@ Commit: `git add -A && git commit -m "feat: chatbot that looks up incidents"`.
 | Mini Sentinel | Real code repository |
 |---|---|
 | `src/sentinel/chatbot/retrieval.py`, `memory.py`, `checkpointer.py` | Same paths, same files |
-| `src/sentinel/chatbot/graph.py` | Same path; the real file also records the route of every question (about half the file) |
+| `src/sentinel/chatbot/graph.py` | Same path; the real file also records the route of every question (about half the file) and publishes each step live (`Chatbot.ask(..., on_event)`) |
 | `tests/unit/test_retrieval.py`, `test_memory_rules.py`, `test_refers_back.py` | Same paths, same files |
-| `tests/integration/test_chatbot.py` | Same path; 15 tests, this chapter shows 6 |
+| `tests/integration/test_chatbot.py` | Same path; 35 tests, this chapter shows 6 |
 | Notes a user asks it to remember | [D21](../decisions/d21-long-term-memory.md), Qdrant collection `chat_memory` |
 | Every rule of answering, and what was seen working | [concepts/ai-chatbot.md](../concepts/ai-chatbot.md) |
 
