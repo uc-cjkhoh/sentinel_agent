@@ -1,9 +1,9 @@
 ---
-components: []
+components: [pyproject.toml, .python-version, Dockerfile, compose.yaml]
 ---
 # Chapter 1: The big picture and your tools
 
-**You will:** understand what we are building, and install the three tools everything else needs.
+**You will:** understand what we are building, and install the tools everything else needs.
 **Before this:** nothing.
 
 ## The problem
@@ -45,7 +45,9 @@ yours fails on mine.
   experiment.
 
 For Python the project uses **uv** ([D13](../decisions/d13-uv-generated-config.md)). It installs the right
-Python version and the dependencies, and writes down the exact versions so everyone gets the same ones.
+Python version and the dependencies, and writes down the exact versions so everyone gets the same ones. You do
+not install Python yourself: uv downloads its own copy of Python 3.14 and never touches the one your
+computer may already have. The real project insists on this; the testbed's own Python is 3.9 and is never used.
 
 ## Build it: install the tools
 You need a computer with about 8 GB of free memory and 15 GB of free disk for the whole tutorial (chapters 1-8
@@ -58,13 +60,17 @@ terminal.
 1. **Docker** runs the containers. Install Docker Desktop from <https://docs.docker.com/get-docker/> (on Linux,
    Docker Engine with the Compose plugin). Start it.
 2. **Git** records every change you make, so you can always go back. Get it from <https://git-scm.com/downloads>.
-3. **uv** manages Python:
+3. **uv** manages Python. The real project uses uv 0.13.15, and its Dockerfile copies exactly that version
+   into the image. To get the same one on your computer:
 
    ```bash
-   curl -LsSf https://astral.sh/uv/install.sh | sh
+   curl -LsSf https://astral.sh/uv/0.13.15/install.sh | sh
    ```
 
-   Close the terminal and open it again afterwards.
+   Close the terminal and open it again afterwards. The version in the address is uv's documented way to ask
+   for one version; this exact address answered on 2026-12-17, but the install was not run for the tutorial. Without `0.13.15/` you
+   get the newest uv, which should also work, but one line in your `pyproject.toml` (chapter 2) will then name
+   a different version range than the one shown.
 4. **A text editor.** Any will do; <https://code.visualstudio.com> is free and common.
 
 Git wants to know who is making changes. Use your own details:
@@ -74,6 +80,19 @@ git config --global user.name "Your Name"
 git config --global user.email "you@example.com"
 ```
 
+### The versions the real project runs
+You do not need these exact versions. They are what the testbed had on 2026-12-15 and 2026-12-17, so if
+something behaves differently for you, this is the first thing to compare.
+
+| Tool | On the testbed | Where it is written down |
+|---|---|---|
+| Docker | 29.9.2 | [testbed host](../operations/testbed-host.md) |
+| Docker Compose | v5.6.0 | same |
+| Git | 2.52.0 | `git --version` on the testbed |
+| uv | 0.13.15 | `Dockerfile` (`ghcr.io/astral-sh/uv:0.13.15`) and `pyproject.toml` (`uv_build>=0.13.15,<0.14.0`) |
+| Python | 3.14 (3.14.11 installed by uv) | `.python-version` reads `3.14`; `Dockerfile` starts `FROM python:3.14-slim` |
+| MariaDB | image `mariadb:12.3` (12.3.4 running) | `compose.yaml` |
+
 ## Check it works
 ```bash
 docker run --rm hello-world
@@ -82,30 +101,39 @@ git --version
 uv --version
 ```
 
-The first command should print "Hello from Docker!". The others print a version number.
+The first command should print "Hello from Docker!". The others print a version number; for uv,
+`uv 0.13.15` if you used the address above.
 
 - `docker: command not found`: Docker is not installed, or the terminal was open before you installed it.
 - `Cannot connect to the Docker daemon`: Docker Desktop is not running. Start it and wait a moment.
+- `uv: command not found`: open a new terminal. The installer puts uv in `~/.local/bin`, and only new
+  terminals know that folder.
 
 ## How the real project was built
-Nobody built it in one go. It went in phases, and **each phase ended with something that worked**:
+Nobody built it in one go. It went in phases, and **each phase ended with something that worked**, merged into
+the `main` branch and given a version tag:
 
-| Phase | What was added | Your chapters |
-|---|---|---|
-| 0-1. Foundations | Repository, settings, database, queue | 2-4 |
-| 2. Zabbix to email | Receiver, worker, incidents, email, test Zabbix | 5-9 |
-| 3. Checks and memory | ClickHouse checks, embeddings, Qdrant | 10-11 |
-| 4. Chatbot | Language model, chatbot, web page | 12-14 |
+| Phase | What was added | Tag | Your chapters |
+|---|---|---|---|
+| 0. Repository | uv package `sentinel` on Python 3.14, dependencies, dev tools | - | 2 |
+| 1. Foundations | Settings, logger, command line, Dockerfile, compose, tables, queue (41 tests) | `v0.1.0` | 2-4 |
+| 2. Zabbix to email | Receiver, worker, incidents, email, storm guard, test Zabbix | `v0.2.0` | 5-9 |
+| 3. Checks and memory | ClickHouse checks, embeddings, Qdrant (189 tests) | `v0.3.0` | 10-11 |
+| 4. Chatbot | Language model, chatbot, web page (237 tests) | `v0.4.0` | 12-14 |
 
-In every phase the loop was the same: write down what is wanted, write a test, write the code, run all checks,
-try it on real containers, review it, save it. You will follow that loop too.
+The test counts come from the [change log](../../CHANGELOG.md). In every phase the loop was the same: write
+down what is wanted, write a test, write the code, run all checks, try it on real containers, review it, save
+it. You will follow that loop too.
 
 ## Lessons from the real build
 - **Look at the machine first.** The proposal's only to-do was to check the host's hardware. It turned out to
-  have no graphics card and 15 GB of memory, and that decided which AI models could be used at all
+  have no graphics card and 15 GiB of memory, and that decided which AI models could be used at all
   ([testbed host](../operations/testbed-host.md)).
 - **Write decisions down with the rejected options.** Teams messages were planned first and later replaced by
   email. The [old decision](../decisions/d11-teams-phased-delivery.md) is kept, so nobody repeats the debate.
+- **Check versions instead of assuming them.** The test Zabbix database first ran MariaDB 11.4, a choice that
+  "rested on an unchecked assumption". Zabbix 7.0.32 supports 12.3, so it was moved back to 12.3 in the phase 2
+  review (code commit `844ea55`).
 
 ## Where this is in the real project
 | Topic | Look at |
@@ -113,5 +141,7 @@ try it on real containers, review it, save it. You will follow that loop too.
 | All parts and how they connect | [architecture/overview.md](../architecture/overview.md) |
 | Every container, port and address | [architecture/topology.md](../architecture/topology.md) |
 | Goals and things that must never happen | [architecture/design.md](../architecture/design.md) |
+| A map of the code: "where to find things" | `README.md` in the code repository |
+| Tool versions | `.python-version`, `pyproject.toml`, `Dockerfile`, `compose.yaml` in the code repository |
 
 Next: [chapter 2, the project skeleton](02-project-skeleton.md).

@@ -59,15 +59,18 @@ works**, **lessons from the real build**, and **where this is in the real projec
 |---|---|---|
 | What | The small version **you** build here | The real product this KB describes |
 | Where | A new folder on your computer | `sentinel_agent_codebase/` on the testbed ([CLAUDE.md](../../CLAUDE.md), sections 2, 5 and 6) |
-| Size | About 45 short files | More checks, tests and features |
+| Size | The same files, trimmed | Every file in full, plus more tests and the test-only setup scripts |
 
-- **The sample code was written for this tutorial from what this KB records. It is not copied from the real
-  code**, which could not be reached while writing. Folder names match the real project, so you can open both
-  side by side. Paths under "where this is in the real project" are paths in the code repository.
-- **The samples have not been run as a whole** (*unverified*). They were put together in
-  chapter order and checked for syntax, imports and settings, and nine of the simplest tests were run. The main
-  library calls, image tags and download links were looked up on 2026-12-16. No container was started. If a step fails, trust the error
-  message over this page and see the troubleshooting table in [chapter 15](15-test-ship-operate.md).
+- **The code follows the real code.** Every code block is the real file from the testbed repository, or a
+  trimmed version of it. Paths, names, settings and function signatures are the same, and the text names every
+  part it leaves out. Where a real file needs something from a later chapter, the chapter shows a smaller
+  version first and says which chapter replaces it. The source is the code repository as it was on 2026-12-17:
+  commit `0965c69` (tag `v0.4.0` plus the trend rule) and the uncommitted changes on top of it, which touch the
+  chatbot, the language model client, the chat page and the compose files (chapters 12-14).
+- **The tutorial as a whole has not been run** (*unverified*). The real files it is cut from were built and
+  tested on the testbed; the trimmed versions and the chapter-by-chapter order were not. If a step fails, trust
+  the error message over this page, compare with the real file, and see the troubleshooting table in
+  [chapter 15](15-test-ship-operate.md).
 - **Build it on your own computer**, not on the testbed (shared, and running the real system) and not inside
   this KB, which holds documents only.
 - **Reasons.** "The project recorded" means the reason is in a [decision file](../decisions/README.md).
@@ -77,6 +80,8 @@ works**, **lessons from the real build**, and **where this is in the real projec
 ## How to read the code blocks
 - A block that starts with `# file: some/path` is a **whole file**. Create it at that path.
 - A block that starts with `# add to: some/path` goes **into a file you already have**. The text says where.
+- In JavaScript, HTML and CSS files the same markers are written as that language's comment: `// file:`,
+  `<!-- file: -->`, `/* file: */`.
 - A `bash` block is typed into a terminal, inside the `mini-sentinel` folder.
 
 More words explained: [glossary](../reference/glossary.md). Ready? Start with
