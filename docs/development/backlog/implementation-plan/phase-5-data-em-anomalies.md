@@ -3,7 +3,7 @@ components: [scheduler, worker, clickhouse, qdrant, chatbot]
 ---
 # Phase 5: anomalies in `data_em` Implementation Plan
 
-> **Built 2026-12-17** on branch `feat/data-em-anomalies` (code commits `9d21ab8`..`042e9f2`, 318 tests), not
+> **Built 2026-12-17** on branch `feat/data-em-anomalies` (code commits `9d21ab8`..`6e4ec10`, 319 tests), not
 > merged yet: merge into `main` and tag `v0.5.0` wait on the user.
 >
 > **Sign-off (Task 13, real cluster, read only):** 8 days queued on the first poll; `em_day` 4-6 s per day
@@ -15,7 +15,7 @@ components: [scheduler, worker, clickhouse, qdrant, chatbot]
 > `web` had no compose database URL (`83efb5c`); dated answers named one country and table questions got no
 > card, and a MariaDB error failed the whole answer (`a96fab6`). Afterwards: test settings reverted, Mailpit,
 > `scheduler` and `worker-checks` stopped (a read-only account is still needed, D24). The final review
-> (fresh reviewer) found three more, fixed in `042e9f2`: day totals missing from dated answers, a day stuck
+> (fresh reviewer) found three more, fixed in `042e9f2` and `6e4ec10`: day totals missing from dated answers, a day stuck
 > after its job died, and the next-day re-check not re-indexed.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or

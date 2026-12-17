@@ -37,7 +37,9 @@ or server is in a critical state.
   changed for `SENTINEL_BATCH_SETTLE_S` (1800 s); a newer modification time with the same rows is a merge and
   is ignored. A reloaded day is queued again, and so is the next day if done (its 00:00 is compared with 23:00).
   A day that changed while its job ran stays open. A day whose `em_day` job died (`dead` after 8 tries) is
-  queued once more with a new key, and an error is logged. Each `em_day` job queues its own `index_em_day`. Days present on the very first poll are backfill: stored,
+  queued once more with a new key, and an error is logged; if that retry dies too, the day is left `queued`
+  with another error logged. To run it again by hand: delete its dead `em_day` jobs and set its
+  `source_batches.status` to `seen` (no command for this yet). Each `em_day` job queues its own `index_em_day`. Days present on the very first poll are backfill: stored,
   indexed and searchable, no email unless `SENTINEL_BATCH_EMAIL_BACKFILL=true`. Table `source_batches`.
 - **Metrics** per hour from `tx_hour` (taken as UTC, *unverified*): success = `status_type = 12`, every
   `op_code` counts. `LoginSuccessRate` = success / all, `LoginSuccessCount`, `LoginTotalCount`,
