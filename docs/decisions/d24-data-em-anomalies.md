@@ -1,6 +1,6 @@
 ---
 components: [scheduler, worker, clickhouse, qdrant, chatbot]
-status: built (phase 5, branch feat/data-em-anomalies)
+status: built (phase 5, merged, tag v0.5.0)
 ---
 # D24: Anomalies in `roam353_report_celcom.data_em`, explained on the chat page
 

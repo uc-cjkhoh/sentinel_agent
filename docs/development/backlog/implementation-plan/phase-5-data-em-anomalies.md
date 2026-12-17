@@ -3,8 +3,8 @@ components: [scheduler, worker, clickhouse, qdrant, chatbot]
 ---
 # Phase 5: anomalies in `data_em` Implementation Plan
 
-> **Built 2026-12-17** on branch `feat/data-em-anomalies` (code commits `9d21ab8`..`6e4ec10`, 319 tests), not
-> merged yet: merge into `main` and tag `v0.5.0` wait on the user.
+> **Built 2026-12-17** (code commits `9d21ab8`..`6e4ec10`, 319 tests), merged into `main` (`a4b5fe0`, tag
+> `v0.5.0`) at the user's go-ahead.
 >
 > **Sign-off (Task 13, real cluster, read only):** 8 days queued on the first poll; `em_day` 4-6 s per day
 > (ClickHouse about 2 s per 20M rows); stored hourly totals equal ClickHouse `count()` for every day
