@@ -56,7 +56,9 @@ deleted. On a question:
    cannot do this: the cards score 0.40-0.46 against such questions and "hi" scores 0.39-0.42.
 2. If it names a date ("2026-08-05", "5 Aug", "August 5th", "Sep 1, 2025"; a missing year is taken from the
    batch days stored, only when they all share one year; "yesterday" and "5/8" are not read), that day's
-   anomalies are read from MariaDB: first a digest counting all of them by country, RAT and home network, then
+   records come from MariaDB: first the day summary (events, success rate, busiest countries, anomaly count;
+   so a day without anomalies is still answered), then a digest counting all its anomalies by country, RAT and
+   home network, then
    the strongest anomaly of each subject before any repeat (the strongest drops are often ties on one
    subject). The `data_insights` search is limited to that day; otherwise it covers every record. If MariaDB
    cannot be reached the answer goes on without these records.
