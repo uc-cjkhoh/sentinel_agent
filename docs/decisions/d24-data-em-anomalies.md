@@ -70,8 +70,8 @@ get the anomaly's details: subject, time, actual and comparison values, and the 
 - Reading of the fields (*unverified*): a rule breaches for hour H when
   `(metric[H] - metric[H-1]) / metric[H-1] * 100 < -70` (relative change, against the hour just before).
   Until the roam353 team confirms, the reading is a setting, `SENTINEL_EM_TREND_MODE`:
-  `relative_prev_hour` (default), `points_prev_hour` (percentage-point drop, rates only), or
-  `relative_same_hour_prev_day` *(builder's call)*. The normal hour-to-hour swing in `data_em` is small
+  `relative_prev_hour` (default) or `points_prev_hour` (percentage-point drop, rates only) *(builder's
+  call; a same-hour-previous-day mode is added only if the roam353 team says the rules mean that)*. The normal hour-to-hour swing in `data_em` is small
   (lowest hour 0.69M versus peak 0.91M events on 5 Aug), so the default should not fire on the daily cycle.
 
 ## Approaches
