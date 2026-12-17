@@ -6,6 +6,29 @@ components: [llm]
 - **Change 2026-12-16 (user's choice):** the 4B answers were too simple for the user, so the chat model is now
   `Qwen3-8B-Q4_K_M.gguf` (official `Qwen/Qwen3-8B-GGUF`), the compose default for `SENTINEL_LLM_MODEL`; the
   rest of this decision (4 CPUs, context 4096, thinking off) is unchanged. Comparison below.
+- **Qwen3-14B Q4_K_M measured and not adopted (2026-12-17, user's request).** Tried because the 8B answers
+  "Is there any error or anomaly in clickhouse" with "no anomaly" although the prompt holds that day's 16
+  data_em anomalies ([ai-chatbot.md](../concepts/ai-chatbot.md)). Same settings as the 8B (4 CPUs, context
+  4096, thinking off), production `llm` stopped during the run, embeddings running; real chatbot graph,
+  MariaDB and Qdrant, temperature 0.3, the ClickHouse question 3 times plus the six questions below:
+
+  | Question | 8B | 14B |
+  |---|---|---|
+  | Error or anomaly in clickhouse (x3) | 11-14 s; 3 of 3 wrong: "no anomaly", #21 is not ClickHouse | 41-152 s; 3 of 3 wrong: describes #21 as the ClickHouse problem, never the data_em anomalies |
+  | What happened with the api TPS today? | 65 s, right | 159 s, right, more values |
+  | How long did it last? | 34 s, right | 73 s, right |
+  | Which Zabbix problems flapped the most? | 37 s, right counts | 62 s, right counts, leaves out #2 |
+  | Open incidents ranked by urgency | 4 s, "no open incidents" | 77 s, **invents** incidents 1001-1003 |
+  | TPS drop related to the trigger file? | 52 s, right | 71 s, right |
+  | Why did the payroll service crash? | 16 s, **invents** a cause and date | 16 s, right: no record |
+
+  Memory after the run: 14B 8.1 GiB, embeddings 2.5 GiB, host 4.0 GiB available (fits, without dropping the
+  embedding model). Not adopted: it does not fix the ClickHouse question, invents records on another, and is
+  2-4 times slower (one answer 159 s, against a 180 s timeout). The file was deleted after the run (user's
+  request to remove unused models; sha256 `500a8806...b6b81f0` to re-download). Both models invent answers on
+  some questions; that is not fixed by size alone. The 8B's invented payroll answer is not new prompt wording:
+  with main's system prompt it invents it 5 of 5 times at temperature 0.3 (D19's 2026-12-16 run, before the
+  phase 5 prompt lines, said "no stored incident").
 - **Original decision (2026-12-15):** The chat model is `Qwen3-4B-Q4_K_M.gguf` (official `Qwen/Qwen3-4B-GGUF`) in the llama.cpp
   server, compose service `llm` (profile `chat`, `0.0.0.0:8091` since 2026-12-16, `cpus: 4`, `--threads 4`, context 4096,
   `--reasoning off --reasoning-budget 0`). The embedding service drops to 3 CPUs, so the two together leave

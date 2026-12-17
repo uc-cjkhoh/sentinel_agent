@@ -62,10 +62,33 @@ deleted. On a question:
    the strongest anomaly of each subject before any repeat (the strongest drops are often ties on one
    subject). The `data_insights` search is limited to that day; otherwise it covers every record. If MariaDB
    cannot be reached the answer goes on without these records.
+   A question about anomalies that names no date gets the **latest finished batch day** (newest `done` row
+   of `source_batches`) the same way. It must name the topic (anomaly, anomalies, anomalous, `clickhouse`,
+   `data_em`) and must not mention any time (no digit, month name, "yesterday", "last", "week" and so on),
+   so it never guesses a day for a time it cannot read. Known gap: "may" is not counted as a month (it is
+   also a verb), so "anomalies in May?" gets the latest day. "error" or "problem" alone does not count, because
+   Zabbix incidents are asked about with those words. Vector search alone cannot do this: "Is there any
+   error or anomaly in clickhouse" scored 0.35-0.36 against every record, below 0.5, so no data reached the
+   model, and it answered from one incident (0.53) labelled `clickhouse` (2026-12-17). The route step reads
+   "latest finished batch day ...".
+   **Such a question is answered without the model**, from the stored day (code `16b7649` and `d3db41e`, branch
+   `fix/chat-undated-anomaly-questions`): where the day is, its events and success rate, the digest by
+   subject, and the strongest drop of up to 3 subjects, then a dated example question ("anomalies in
+   Russian Federation on 2026-08-08"; a country alone would get the same reply again)
+   (`anomaly/texts.py` `latest_day_reply`). The reply's `anomaly_ids` are those shown; the route ends with
+   "Answered from the digest". Why: given those same records, Qwen3-8B still answered "no anomaly in
+   ClickHouse" 3 of 3 times (it read "in clickhouse" as "is the ClickHouse server healthy", even with no
+   incident in the prompt; asked "Any anomalies in data_em?" it listed them), and Qwen3-14B too
+   ([D19](../decisions/d19-chat-model.md)); two prompt wordings did not help (2026-12-17). The model still
+   answers when the question refers back ("tell me more about those anomalies", with the digest reply in its
+   history and the day's records), asks how or why or what an anomaly is, when no day is finished or the
+   day has no summary, and when MariaDB cannot be read (never answered as "no anomalies").
 3. Up to 5 records (600 characters each) go into the prompt as `DATA records (data_em):`, labelled `[A<id>]`
    (anomaly), `[D<date>]` (day digest or summary) or `[T]` (table card). The prompt says numbers about data_em come only from them, and to say
    there is no data for a date none covers.
-4. The reply carries `anomaly_ids`; the route gains "Anomalies listed" and "Data searched" (R21) steps.
+4. The reply carries `anomaly_ids`; the route gains "Anomalies listed" and "Data searched" (R21) steps, and
+   "Answered from the digest" instead of "Prompt built" and "Model answered" for a reply written without the
+   model.
    DATA records are not carried over to follow-up questions (incidents still are).
 
 ## How a question is answered (built)
@@ -160,8 +183,15 @@ Federation, Vanuatu, Peru and Uganda with their rates and failure codes as store
 data_em?" was answered from the table card (51 s); "Anything on 1 September?" said there is no data (10 s).
 Before the digest and the named cards, the first two named one country and the third invented an answer
 about CO2 emissions.
+Live page after `web` was rebuilt with `16b7649` (2026-12-17): "Is there any error or anomaly in clickhouse"
+answered from the digest of 2026-08-08 (16 anomalies, 3 strongest shown) in 1.3 s; "hi" still went to the
+model (19 s); the suggested "anomalies in Russian Federation on 2026-08-08" was answered by the model from the
+dated records, rightly (7: GSM Celcom 6, UMTS Celcom 1; 69 s).
 
 ## Known limits
+- "clickhouse" alone is enough for the reply written without the model, so "Any incidents from
+  clickhouse?" gets the data_em digest and not incident #21 (source `clickhouse`). Possible narrowing: only
+  anomaly words and `data_em` take that reply (open, 2026-12-17).
 - data_em answers use at most 5 records: a day's digest lists every country, but full detail (rates, failure
   codes) reaches the model for at most 4 subjects. The model sometimes uses Markdown (`**`), which the page
   shows as plain characters.
