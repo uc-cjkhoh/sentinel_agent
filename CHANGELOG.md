@@ -5,6 +5,11 @@ Written by hand until the generator hook exists
 this file from git history. Code commits are in the code repo on the testbed (`sentinel_agent_codebase/`);
 KB commits are in this repo. Times are UTC+8; the testbed's clock is on America/New_York. Newest first.
 
+## 2026-12-17
+| Time | Change | Commits |
+|---|---|---|
+| — | KB: beginner's tutorial added in [docs/tutorial/](docs/tutorial/index.md) (user upload): index and 15 chapters that build a small "Mini Sentinel" step by step (skeleton, Docker and MariaDB, queue, receiver, worker, email, storm guard, Zabbix, ClickHouse, Qdrant, LLM, chatbot, chat page, test and operate). Its sample code was written from the KB, not copied from the real code, and has not been run as a whole (*unverified*, as the tutorial says). Linked from README, docs index and CLAUDE.md (directory map, "where things live"). One broken link fixed: chapter 12 pointed to a backlog `optimization.md` that does not exist | KB this commit |
+
 ## 2026-12-16
 | Time | Change | Commits |
 |---|---|---|

@@ -26,6 +26,7 @@ Decisions D18-D22 were made by the builder and wait for confirmation. The design
 | [docs/concepts/index.md](docs/concepts/index.md) | The two features: metrics monitoring and the AI chatbot |
 | [docs/decisions/README.md](docs/decisions/README.md) | Technology decisions D1..D23 and open questions |
 | [docs/development/backlog/index.md](docs/development/backlog/index.md) | What to do next |
+| [docs/tutorial/index.md](docs/tutorial/index.md) | Beginner's tutorial: build a small version from scratch, chapter by chapter |
 | [docs/README.md](docs/README.md) | Full docs index |
 
 ## What it is not

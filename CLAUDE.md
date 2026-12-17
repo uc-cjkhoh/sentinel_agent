@@ -143,13 +143,14 @@ sentinel_agent_kb/
     ├── operations/
     │   ├── testbed-host.md   observed testbed facts
     │   └── credentials.local.md   git-ignored
-    └── development/
-        ├── index.md
-        ├── coding-standards.md
-        ├── review-guidelines.md
-        ├── backlog/          index.md + one file per topic
-        │   └── implementation-plan/   index.md + phase-0..phase-4 plan files
-        └── run-logs/blocked.md
+    ├── development/
+    │   ├── index.md
+    │   ├── coding-standards.md
+    │   ├── review-guidelines.md
+    │   ├── backlog/          index.md + one file per topic
+    │   │   └── implementation-plan/   index.md + phase-0..phase-4 plan files
+    │   └── run-logs/blocked.md
+    └── tutorial/             beginner's tutorial: index.md + 01-..15-*.md, one chapter per part
 ```
 
 ## 9. Where things live
@@ -167,3 +168,4 @@ sentinel_agent_kb/
 | Next work, blocked work | n/a | [development/backlog/index.md](docs/development/backlog/index.md) |
 | Step-by-step build plan | n/a | [implementation-plan/index.md](docs/development/backlog/implementation-plan/index.md) |
 | Terms used in this project | n/a | [reference/glossary.md](docs/reference/glossary.md) |
+| Learn the system by building a small version | n/a | [tutorial/index.md](docs/tutorial/index.md) |

@@ -13,4 +13,5 @@ The folder tree lives only in [../CLAUDE.md](../CLAUDE.md#8-kb-directory-map). R
 | [decisions/](decisions/README.md) | Technology decisions and open questions |
 | [reference/](reference/index.md) | The proposal (as written), database tables, glossary |
 | [development/](development/index.md) | Coding rules, definition of done, backlog, blocked work |
+| [tutorial/](tutorial/index.md) | Beginner's tutorial, 15 chapters: build a small "Mini Sentinel" step by step, with the reasons for each choice |
 | [operations/](operations/testbed-host.md) | Testbed host facts; `credentials.local.md` (ignored by git) |
