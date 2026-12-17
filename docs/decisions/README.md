@@ -33,6 +33,7 @@ gives reasons, so those files say "not stated" instead of guessing.
 | D21 | Long-term memory as explicit "remember" notes per user (provisional) | [d21-long-term-memory.md](d21-long-term-memory.md) |
 | D22 | Chat page behind a shared token, one answer at a time (provisional; LAN-wide since the user's 2026-12-16 override) | [d22-chat-access.md](d22-chat-access.md) |
 | D23 | ~~Prefect UI shows every worker job~~ (removed for good 2026-12-16, user's request) | [d23-prefect-job-monitoring.md](d23-prefect-job-monitoring.md) |
+| D24 | Anomalies in `roam353_report_celcom.data_em` from the product's threshold rules, explained on the chat page (approved, not built) | [d24-data-em-anomalies.md](d24-data-em-anomalies.md) |
 
 ## Open questions
 Things the proposal leaves open. Each becomes a decision file once answered.
