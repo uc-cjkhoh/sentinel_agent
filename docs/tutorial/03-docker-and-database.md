@@ -192,7 +192,7 @@ volumes:
   makes our program wait for it. `start_period: 10s` gives the first start some time before failures count.
 - A **profile** marks services that start only when asked for. `app` is in the `tools` profile: it is not a
   long-running service, just a way to run one command in a container. The database is in every profile,
-  because everything needs it: `core` (chapters 5-6), `checks` (chapters 10-11) and `chat` (chapters 12-14).
+  because everything needs it: `core` (chapters 5-6), `checks` (chapters 10-11) and `chat` (chapters 12-14 and 16).
   Those profiles have no other services yet, which is fine.
 
 Your own program on your computer (tests, `uv run sentinel migrate`) must also reach the database. A second
@@ -211,7 +211,9 @@ services:
 of the container". **The real file differs here:** it says `0.0.0.0:3306:3306`, which opens the door to the
 whole network. That was the user's choice on 2026-12-16 for the shared testbed, so others on the office
 network could reach it ([topology](../architecture/topology.md#reaching-it-from-a-remote-machine) lists the
-risks). On your own computer, keep `127.0.0.1`.
+risks). On your own computer, keep `127.0.0.1`. The same is true of every published port in the later chapters (receiver,
+Mailpit, Zabbix, ClickHouse, embeddings, Qdrant): the real project publishes them all on `0.0.0.0` since
+2026-12-16, at the user's request, and this tutorial's blocks use `127.0.0.1` instead.
 
 ### Step 4: the database passwords
 Add the database settings to the `.env` from chapter 2. The passwords are random and written straight into
@@ -409,9 +411,17 @@ notifications = Table(
 )
 ```
 
-**One cut:** the real file ends the `notifications` table with one more column, `digest_job_id`, and its
-two-line comment. Chapter 8 adds it, together with the migration that creates it. Everything else is the real
-file.
+**What differs from the real file today:**
+- The real `notifications` table ends with one more column, `digest_job_id`, and its two-line comment. Chapter 8
+  adds it, together with the migration that creates it.
+- The real `kind` column also allows `data_day`, the daily summary email of phase 5 (migration `0004`). The
+  Mini Sentinel has no such email, so we keep three words here. That also keeps your generated migration equal
+  to the real `0001` below.
+- The real file has four more tables, from phase 5: `source_batches` (which `data_em` days were seen and
+  processed), `em_hourly` and `em_hourly_failures` (hourly counts) and `anomalies`. It imports a few more
+  column types for them. They are described in [database-schema.md](../reference/database-schema.md).
+
+Everything else is the real file.
 
 | Table | One row is | Used from |
 |---|---|---|
@@ -979,7 +989,9 @@ git commit -m "feat: database tables and first migration"
   `utf8mb4_bin` on every key column, which is why you see it above.
 - **Change a migration only before anyone has run it.** That fix changed migration 0001 itself, which is
   normally forbidden. It was allowed because 0001 was "not yet merged or deployed". Later changes went into
-  new files: chapter 8's column became migration 0002.
+  new files: chapter 8's column became migration 0002. Phase 5 added two more: `0003` closes the open
+  incidents of the removed ClickHouse checks (nothing could ever resolve them), and `0004` creates the
+  phase 5 tables and adds `data_day` to `notification.kind`.
 - **The default isolation level was wrong for the queue.** MariaDB starts sessions at `REPEATABLE READ`. The
   phase 1 review found that a repeated event racing another program's commit could not see that commit; the
   fix was `READ COMMITTED` in `make_engine` (code commit `13674b6`, and
@@ -994,9 +1006,10 @@ git commit -m "feat: database tables and first migration"
 | `compose.yaml` | Same path. Later chapters add the services; the real file ends up with all of them |
 | `compose.dev.yaml` | Same path; publishes `0.0.0.0:3306` instead of `127.0.0.1:3306` |
 | `src/sentinel/db/engine.py`, `migrate.py`, `__init__.py` | Same paths, same code |
-| `src/sentinel/db/tables.py` | Same path, plus `notifications.digest_job_id` (chapter 8) |
-| `alembic.ini`, `migrations/env.py`, `migrations/versions/0001_queue_incidents.py` | Same paths; `0002_notification_digest_job.py` comes in chapter 8 |
-| `tests/conftest.py`, `tests/integration/test_migration.py` | Same paths, same code |
+| `src/sentinel/db/tables.py` | Same path, plus `notifications.digest_job_id` (chapter 8), the `data_day` word and the four phase 5 tables |
+| `alembic.ini`, `migrations/env.py`, `migrations/versions/0001_queue_incidents.py` | Same paths; `0002_notification_digest_job.py` comes in chapter 8. The real folder also has `0003_close_clickhouse_incidents.py` and `0004_data_em_anomalies.py` (phase 5), so the list is `0001` to `0004` |
+| `tests/conftest.py` | Same path, same code |
+| `tests/integration/test_migration.py` | Same path. The five tests above are the real ones; the real file also has three for phase 5: `test_0003_closes_open_clickhouse_incidents`, `test_0004_creates_phase5_tables` and `test_0004_downgrade_drops_phase5_tables` |
 | The tables | [reference/database-schema.md](../reference/database-schema.md) has every real column |
 | Containers and ports | [architecture/topology.md](../architecture/topology.md) |
 

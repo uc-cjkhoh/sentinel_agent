@@ -30,6 +30,7 @@ and decisions [D1-D22](../../../decisions/README.md).
 | 3. ClickHouse checks and incident memory | [phase-3-checks-and-memory.md](phase-3-checks-and-memory.md) | done; merged into `main`, tag `v0.3.0`; production ClickHouse waits on open question 4 |
 | 4. Chatbot | [phase-4-chatbot.md](phase-4-chatbot.md) | done; merged into `main`, tag `v0.4.0`; access rules provisional (D22, open question 8) |
 | 5. Anomalies in `data_em` | [phase-5-data-em-anomalies.md](phase-5-data-em-anomalies.md) | done; merged into `main`, tag `v0.5.0`; run end to end on the real cluster 2026-12-17 ([D24](../../../decisions/d24-data-em-anomalies.md)); `scheduler` and `worker-checks` stay stopped until a read-only ClickHouse account exists |
+| 6. The LLM investigates `data_em` itself | [phase-6-llm-data-agent.md](phase-6-llm-data-agent.md) | planned 2026-12-17, not built; the user chose a free agent loop (option A) and accepts answers of a few minutes; golden-rule change and question set await the user |
 
 Phases 3 and 4 depended on open questions 1, 2, 6, 7 and 8; they were answered provisionally by measurement
 and builder's calls (D18-D22) during the unattended run and wait for the user's confirmation.

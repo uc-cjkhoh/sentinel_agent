@@ -94,7 +94,7 @@ the page is reachable on the testbed only, behind a shared token.
 | `notify_email` | Worker | Apply the storm guard, build the email, send it through SMTP, record it | `alerts` |
 | `notify_digest` | Worker, when the storm guard holds an email | At the end of the window, send one summary email of the held ones | `alerts` |
 | `em_day` | Scheduler | Aggregate one `data_em` day per hour (read-only), store it, evaluate the threshold rules, record anomalies, queue the two jobs below | `checks` |
-| `index_em_day` | Worker, after `em_day` | Embed the day summary, its anomalies and the table cards into `data_insights` | `slow` |
+| `index_em_day` | Worker, after `em_day` | Embed the table cards into `data_insights` once and delete any day or anomaly point left for the day (D26, since 2026-12-18; before, it embedded the day summary and anomalies too) | `slow` |
 | `em_day_mail` | Worker, after `em_day` | One summary email for the day, if it has anomalies | `alerts` |
 | `index_incident` | Worker, after an incident changes | Build the incident text, turn it into a vector, save it in Qdrant | `slow` |
 

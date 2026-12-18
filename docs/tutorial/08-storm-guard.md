@@ -403,7 +403,7 @@ reopens a recently resolved incident.
 
 ```python
 # file: src/sentinel/handlers/incident_flow.py
-"""Shared problem/recovery rules for every event source (Zabbix, generic, ClickHouse).
+"""Shared problem/recovery rules for every event source (Zabbix and generic events).
 
 - A problem whose incident is already open does nothing.
 - A problem whose trigger resolved within the storm window reopens that incident
@@ -848,8 +848,10 @@ version:
 git add -A && git commit -m "feat: storm guard" && git tag v0.1.0
 ```
 
-This tutorial numbers its own tags. The real project tagged one version per phase: `v0.1.0` after the
-foundations (chapters 2-4) and `v0.2.0` after Zabbix to email (chapters 5-9).
+This tutorial numbers its own tags. The real project tagged one version per phase at first: `v0.1.0` after the
+foundations (chapters 2-4) and `v0.2.0` after Zabbix to email (chapters 5-9). The tags went on through `v0.5.0`
+(phase 5) and `v0.7.0` (phase 6). Two kinds of tag are not phases: `v0.6.0` is the chat page redo, and `v0.7.1` to
+`v0.7.4` are fixes ([chapter 1](01-big-picture-and-tools.md) has the table).
 
 ## Lessons from the real build
 - **Held email must never be stranded.** The phase 2 review (commit `2531cd9`) found a gap: an email held after
@@ -873,9 +875,10 @@ foundations (chapters 2-4) and `v0.2.0` after Zabbix to email (chapters 5-9).
 | `src/sentinel/incidents/storm_guard.py` | Same path, same file |
 | `src/sentinel/handlers/notify_email.py` | Same path, same file |
 | `src/sentinel/handlers/incident_flow.py` | Same path; the real file also has `queue_index` (chapter 11) |
-| `src/sentinel/notify/messages.py` | Same path, now the same file |
+| `src/sentinel/notify/messages.py` | Same path; the real file also has `render_em_day`, the phase 5 daily summary email, and imports `Any` for it |
+| `src/sentinel/worker/registry.py` | Same path; chapters 10 and 11 add job types. The real one has since replaced `clickhouse_check` with `em_day`, `index_em_day` and `em_day_mail` |
 | `digest_job_id` | `src/sentinel/db/tables.py` and `migrations/versions/0002_notification_digest_job.py` |
-| Tests | `tests/unit/test_storm_guard.py`, `tests/unit/test_messages.py`, `tests/integration/test_notify.py`, `tests/integration/test_event_handlers.py` |
+| Tests | `tests/unit/test_storm_guard.py`, `tests/unit/test_messages.py` (which also has `test_em_day_email` for phase 5), `tests/integration/test_notify.py`, `tests/integration/test_event_handlers.py` |
 | The rules | [design.md, behaviour rules](../architecture/design.md#behaviour-rules) |
 
 Next: [chapter 9, Zabbix](09-zabbix.md).

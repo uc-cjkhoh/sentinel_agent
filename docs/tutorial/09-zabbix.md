@@ -108,7 +108,7 @@ The third one is the password for Zabbix's `Admin` user. You type it in step 2; 
       ZBX_SERVER_HOST: zabbix-server
       PHP_TZ: UTC
     ports:
-      - "0.0.0.0:8081:8080"
+      - "127.0.0.1:8081:8080"
     depends_on:
       - zabbix-server
 
@@ -135,8 +135,8 @@ What is in it:
   `zabbix-web` copies it. Both need the same database login.
 - `TZ: UTC` and `PHP_TZ: UTC` put Zabbix on UTC. Why that matters comes in step 2.
 - The agent calls itself `sentinel-testbed`. That name must match the host you create in step 5.
-- The web page is published on port 8081. The real project publishes it on all interfaces (`0.0.0.0`) at the
-  user's request; on your own computer write `"127.0.0.1:8081:8080"`.
+- The web page is published on port 8081, on your own computer only. The real file says `0.0.0.0` (see
+  [chapter 3](03-docker-and-database.md)).
 
 Start it, together with the rest:
 

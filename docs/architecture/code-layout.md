@@ -22,3 +22,14 @@ first: path, phase or backlog item, purpose. Design rules: [design.md](design.md
 | `migrations/versions/0003_close_clickhouse_incidents.py`, `0004_data_em_anomalies.py` | 5 | Close phase 3 incidents; phase 5 tables |
 
 Removed in phase 5: `src/sentinel/rules/`, `handlers/clickhouse_check.py`, `config/rules/`, `clickhouse/`.
+
+## Phase 6 (built, merged in `v0.7.0`, on since 2026-12-18; [D26](../decisions/d26-llm-data-agent.md))
+| Path | Phase | Purpose |
+|---|---|---|
+| `src/sentinel/agent/catalog.py` | 6 | Allowed tables, columns and functions (deny by default); `schema_text()` for the prompt |
+| `src/sentinel/agent/guard.py` | 6 | `check_sql`: one SELECT, allowlists, `par_date` on `data_em`, forced `LIMIT`, SQL regenerated without comments |
+| `src/sentinel/agent/runner.py` | 6 | `run_query` with `readonly=1` and limits; rows as text cut to `AGENT_RESULT_CHARS` |
+| `src/sentinel/agent/prompt.py`, `loop.py` | 6 | The `run_sql` tool, the system prompt, the append-only loop with step, time and context caps |
+| `src/sentinel/agent/evaluate.py`, `tests/agent_eval/questions.json` | 6 | The 15-case evaluation set and its scoring; CLI `sentinel agent-eval` |
+| `src/sentinel/chatbot/data_agent.py` | 6 | The graph node `agent` and its routing rule (`wants_agent`) |
+| `src/sentinel/llm/client.py` (added) | 6 | `chat_turn`, `ToolCall`, `Turn`: one tool-calling turn |

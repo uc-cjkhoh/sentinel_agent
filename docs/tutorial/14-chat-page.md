@@ -6,10 +6,11 @@ components: [src/sentinel/web/, src/sentinel/cli.py, src/sentinel/settings.py, c
 **You will:** put the chatbot on a web page, behind a lock.
 **Before this:** [chapter 13](13-chatbot.md).
 
-> **Which code this follows.** The testbed's *working tree* as read on 2026-12-17. `web/app.py`, the three page files
-> and `tests/integration/test_web.py` had changes that were not committed yet: the route trace under every answer
-> (left out here, see Step 2) and the removal of the "Incidents: #N" line under answers. The ports on `0.0.0.0` are
-> also uncommitted.
+> **Which code this follows.** `src/sentinel/web/`, the `web` command in `cli.py`, the `web` service in
+> `compose.yaml` and `tests/integration/test_web.py`, in the testbed's code repository at tag `v0.7.4` (commit
+> `eeb2587`, 2026-12-18), all committed. The server code is the real file, trimmed. The three page files are a small
+> first page, kept simple on purpose. The real page today is a ChatGPT-style page with a live "Process route" sidebar;
+> notes in Steps 2 and 3 describe what the real server and page do beyond this chapter.
 
 ## The problem
 Nobody wants to type Python into a terminal to ask a question. A web page is easy for everyone, which is also the
@@ -51,6 +52,9 @@ danger:
     chat_rate_window_s: int = 600
 ```
 
+The real settings also have `chat_show_prompt` (default `true`, [D25](../decisions/d25-chat-route-full-texts.md)). It
+switches the "Full texts" panel of the real page, which this chapter does not build.
+
 The token is optional in the settings, because only the chat page needs it. The page refuses to start without it
 (Step 2). It must be long enough, like the other two tokens, so add it to the validator from chapter 2:
 
@@ -67,10 +71,17 @@ uv run sentinel settings --example > .env.example
 ```
 
 ### Step 2: the server
-The real `web/app.py` also adds a **route** to every reply: the list of steps the question went through, which the page
-shows under each answer. Chapter 13 left the route out of the chatbot, so it is left out here too. Taken out: the
-`before` and `route` lists in `chat_endpoint`, the `received` and `total` timings, the import of `chars` and `step`,
-and `route` in the reply. Everything else is the real file.
+The real `web/app.py` also adds a **route** to every reply (the list of steps the question went through), streams that
+route live from a second endpoint, and names the model on a third. Chapter 13 left the route out of the chatbot, so
+it is left out here too. Taken out of the real file: the second paragraph of the docstring, the imports and code for the
+stream (`asyncio`, `json`, `StreamingResponse`, `_line`, `chat_stream`), the model name (`ModelName`,
+`CachedModelName`, `MODEL_CACHE_S`, the `model_name` argument and `/api/info`), the route (`Event`, `Step`, `chars`,
+`step`, `step_event`, the `before` list and the `received` and `total` timings), and `anomaly_ids` in the reply.
+`Ask` is narrower, because chapter 13's `Chatbot.ask` has no `on_event` argument. Cutting the route also changed three
+signatures: the real `admit` returns the request together with the `before` steps and the `received` time, the real
+`reply` takes those too (five parameters), and the real `chat_endpoint` unpacks all three values. Here `admit` returns
+only the request, `reply` takes the answer and the start time, and the endpoint reads `req = admitted`. Everything else
+is the real file.
 
 ```python
 # file: src/sentinel/web/__init__.py
@@ -93,7 +104,7 @@ import time
 from collections import defaultdict, deque
 from collections.abc import Callable
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse
@@ -195,8 +206,8 @@ def create_app(
     def healthz() -> dict[str, str]:
         return {"status": "ok"}
 
-    @app.post("/api/chat")
-    async def chat_endpoint(request: Request) -> JSONResponse:
+    async def admit(request: Request) -> ChatRequest | JSONResponse:
+        """Check a question; on success the answer slot is taken (release `busy`)."""
         check_token(request, token)
         body = parse_object(await read_limited(request, BODY_LIMIT))
         try:
@@ -218,6 +229,24 @@ def create_app(
             return JSONResponse(
                 {"detail": "Too many questions; wait a few minutes."}, status_code=429
             )
+        return req
+
+    def reply(answer: Answer, started: float) -> dict[str, Any]:
+        log.info(
+            "chat answered",
+            extra={
+                "seconds": round(time.monotonic() - started, 1),
+                "incidents": answer.incident_ids,
+            },
+        )
+        return {"answer": answer.text, "incident_ids": answer.incident_ids}
+
+    @app.post("/api/chat")
+    async def chat_endpoint(request: Request) -> JSONResponse:
+        admitted = await admit(request)
+        if isinstance(admitted, JSONResponse):
+            return admitted
+        req = admitted
         started = time.monotonic()
         try:
             answer = await run_in_threadpool(
@@ -228,19 +257,7 @@ def create_app(
             return JSONResponse({"detail": UNAVAILABLE}, status_code=503)
         finally:
             busy.release()
-        log.info(
-            "chat answered",
-            extra={
-                "seconds": round(time.monotonic() - started, 1),
-                "incidents": answer.incident_ids,
-            },
-        )
-        return JSONResponse(
-            {
-                "answer": answer.text,
-                "incident_ids": answer.incident_ids,
-            }
-        )
+        return JSONResponse(reply(answer, started))
 
     return app
 ```
@@ -250,6 +267,9 @@ Piece by piece:
   arguments. `ask` is any function with the shape of `Chatbot.ask` from chapter 13, so the tests can pass a fake one.
 - **The token** is checked with `check_token` from the receiver (chapter 5): the same `X-Sentinel-Token` header and a
   comparison that takes the same time whether the first or the last letter is wrong.
+- **`admit`** does every check before any work starts: the token, the body, the busy lock and the rate limit. When it
+  succeeds, the answer slot is taken and the caller must release it. The real file shares `admit` between
+  `/api/chat` and the stream endpoint below.
 - **The body** is read with the receiver's `read_limited` and `parse_object`: at most 16 KB, and it must be one JSON
   object. `ChatRequest` then checks each field: the conversation id and user name may only hold safe letters, and the
   question is 1-2,000 characters. `_CONTROL` refuses invisible control characters.
@@ -269,8 +289,28 @@ Piece by piece:
   blocks those too. The other headers stop the browser from guessing file types, sending the page address to other
   sites, and keeping answers in its cache.
 
+**What the real `app.py` also has.** Not built here; this is how the real server behaves at tag `v0.7.4`.
+- **`POST /api/chat/stream`.** The real page asks this endpoint and never `/api/chat`. It runs the same checks (`admit`), then
+  runs the chatbot in a thread of its own and answers in **NDJSON**: one JSON object per line, content type
+  `application/x-ndjson`. The events are `step` (a route step, sent when it finishes), `running` (the slow model call
+  has started), then one `answer` event or, if the chatbot fails after the stream began, one `error` event with the same
+  friendly text as the 503. The server sends `Received` and `Admitted` at once, then the chatbot's steps as they
+  happen, then `Reply sent`. Refusals (401, 422, 429) come as ordinary JSON before the stream starts. The thread frees
+  the answer slot only when the answer is done, so a browser that leaves in the middle does not let a second answer
+  start. `/api/chat` is kept for scripts and now also returns `anomaly_ids` and the `route`.
+- **`GET /api/info`.** Needs the same token and returns `{"model": "<name>"}`, or `null` when the model cannot be
+  reached. The name comes from `model_name` in `llm/client.py` (chapter 12's note) and is cached for 30 seconds.
+- **Full texts.** With `SENTINEL_CHAT_SHOW_PROMPT` on (the default), the step events carry the texts each step read or
+  sent, the whole prompt included ([D25](../decisions/d25-chat-route-full-texts.md)). That adds up to about 10,000
+  characters per question going to the browser, in plain HTTP like everything else on this page.
+- **Access rules.** [D22](../decisions/d22-chat-access.md) lists `/api/chat`, `/api/chat/stream` and `/api/info` as
+  needing the token. `/healthz`, `/` and the two static files need none.
+
 ### Step 3: the page
-Three files, no framework, nothing to build. The HTML is the real file.
+Three files, no framework, nothing to build. They are a small first page, based on the first version of the real page
+(commit `f161caa`, with small edits: no "Incidents: #N" line under answers, and other wording in the message box).
+It has one sign-in form, one list of messages and one box. The page that runs today follows the same safety rules and
+has many more features; the note after the JavaScript describes it.
 
 ```html
 <!-- file: src/sentinel/web/static/chat.html -->
@@ -319,11 +359,7 @@ Three files, no framework, nothing to build. The HTML is the real file.
 
 `defer` runs the script after the page is read. `aria-live` makes screen readers announce new answers.
 
-This is the page as first built, with the route left out. Since 2026-12-17 the real page is laid out like
-ChatGPT (two sidebars, the model's name at the top) and reads its answer from `POST /api/chat/stream`, which
-sends each route step as it happens, so the real `chat.js` (about 400 lines) is mostly that sidebar
-([concepts/ai-chatbot.md](../concepts/ai-chatbot.md), points 7 and 8). The small version below is still the
-right first step: one request, one answer, `textContent` only.
+The small page below makes one request and shows one answer, with `textContent` only. That is the right first step.
 
 ```javascript
 // file: src/sentinel/web/static/chat.js
@@ -437,8 +473,29 @@ The rules that keep it safe:
   "New conversation" makes a new id, so the server starts a new thread.
 - The page sends the answer only to the screen. The server never sees HTML from the page.
 
-The CSS is the real file minus its last twelve lines, which style the route. It uses **CSS variables** (`--accent`
-and so on), named values set once at the top and reused below.
+**The real page today.** Not built here. Files: `chat.html` (139 lines), `chat.js` (601), `chat.css` (269). It
+works like this ([concepts/ai-chatbot.md](../concepts/ai-chatbot.md), points 7 and 8):
+- **Layout.** It looks like ChatGPT. A left sidebar has "New chat", "Process route", the questions of this chat, the
+  user's name and "Sign out". The chat is in the middle with the model's name at the top and a green dot (a red dot and
+  "model unavailable" when `GET /api/info` gets no name). A rounded composer sends on Enter and adds a line on
+  Shift+Enter. Light or dark follows the system. Narrow windows float the sidebars over the chat.
+- **Live route.** The page asks through `POST /api/chat/stream` and reads the answer line by line (`getReader`). The
+  right sidebar, "Process route", fills in as each `step` event arrives: a spinner and a running timer on the step in
+  progress (from the `running` event), then a tick, the R number, the time, and what the step took in and gave out.
+  Each answer keeps its route; clicking the answer or its question shows that route again. The page adds its own
+  "Sent" and "Shown" steps around the server's, so the network and page time are visible.
+- **Full texts (D25).** A step that carries texts has a folded "Full texts" part, and each text (a message, a record,
+  a note) folds again. "Prompt built" holds every message passed to the model. A button widens the panel from 360 to
+  640 pixels.
+- **Formatted answers, still no HTML.** `renderAnswer` builds paragraphs, lists, bold and code as DOM elements and
+  fills them with `textContent`. Lines that start with `-`, `*`, `1.` or `1)` become list items, `**bold**` becomes bold,
+  and a list squeezed into one line is split. The CSP is unchanged (`style-src 'self'`): icons are inline SVG in
+  `chat.html` or a `<template>`, and there is no inline style.
+- **Errors.** A 401 clears the stored token. A stream that ends without an `answer` event shows "The answer was cut
+  off."
+
+The CSS is the first real stylesheet. It uses **CSS variables** (`--accent` and so on), named values set once at the
+top and reused below.
 
 ```css
 /* file: src/sentinel/web/static/chat.css */
@@ -526,6 +583,10 @@ def web(
     uvicorn.run(app, host=host, port=port, log_config=None)
 ```
 
+This is the real command, trimmed. The real one also builds a MariaDB engine (`make_engine`) and a ClickHouse client
+for the chatbot's `data_em` and agent features, passes them to `build_graph`, and gives `create_app` a `model_name`
+function for `/api/info`. None of these exist in this tutorial's chatbot.
+
 This is where everything meets: the chatbot from chapter 13 is built once, and its `ask` is handed to the page. By
 default it listens on `127.0.0.1`, so a `sentinel web` started by hand is not open to the network by accident.
 
@@ -545,10 +606,18 @@ default it listens on `127.0.0.1`, so a `sentinel web` started by hand is not op
     ports:
       - "0.0.0.0:8092:8092"
     depends_on:
-      - llm
-      - embeddings
-      - qdrant
+      llm:
+        condition: service_started
+      embeddings:
+        condition: service_started
+      qdrant:
+        condition: service_started
 ```
+
+This is the real service, trimmed. The real one also has an `environment` entry, `SENTINEL_DB_URL`, built from
+`MARIADB_USER` and `MARIADB_PASSWORD` and pointing at `mariadb:3306`, and a `depends_on` entry that waits until
+`mariadb` is healthy. They exist because the real chatbot reads a day's anomalies from MariaDB, read only (phase 5).
+The chatbot of chapter 13 does not, so they are left out.
 
 ```yaml
 # add to: compose.yaml (under volumes at the bottom)
@@ -558,13 +627,14 @@ default it listens on `127.0.0.1`, so a `sentinel web` started by hand is not op
 Notes:
 - Inside a container, `127.0.0.1` means "this container only", so compose passes `--host 0.0.0.0`; the `ports` line
   decides who outside can reach it.
-- `web` does not use the `x-app` anchor from chapter 3, so it has no `depends_on: mariadb` and no compose-made
-  `SENTINEL_DB_URL`. The chatbot does not use MariaDB. The settings still require `SENTINEL_DB_URL`, which comes from
-  `.env`.
+- `web` does not use the `x-app` anchor from chapter 3. The real one reaches MariaDB over the compose network (see
+  above); yours does not use MariaDB. The settings still require `SENTINEL_DB_URL`, which comes from `.env`.
 - The volume `sentinel-chat` is mounted on `/data`, where chapter 13 put `checkpoints.sqlite`. Conversations survive a
   rebuild of the container.
 - **The port.** The real project publishes `0.0.0.0:8092`, at the user's request on 2026-12-16, so any machine on the
-  network opens the page in plain HTTP, token included. On your own computer write `"127.0.0.1:8092:8092"`.
+  network opens the page in plain HTTP, token included. The risks are in
+  [topology.md](../architecture/topology.md#encryption). On your own computer write `"127.0.0.1:8092:8092"`, which
+  differs from the real file on purpose.
 - Run exactly one `web`: the SQLite file, the "busy" lock and the rate limit all live in that one process.
 
 **The `/data` folder.** The Dockerfile from chapter 3 already creates `/data` and gives it to the `sentinel` user. In
@@ -580,10 +650,11 @@ from the image. That is why the folder must exist and belong to `sentinel` in th
 which does not run as root, could not write its SQLite file.
 
 ### Step 6: tests
-The real test file as first built, minus two things that belong to the route: the test
-`test_route_wraps_the_chatbot_steps`, and the lines in two other tests that check the route. (The real file now
-also tests the live stream and `/api/info`: 19 tests.) It lives in `tests/integration/` but needs neither MariaDB
-nor Qdrant: the chatbot is a fake.
+The real test file has 19 tests; this is 11 of them, trimmed. Left out: `test_route_wraps_the_chatbot_steps`, the five
+`test_stream_*` tests (the live route, its failure, its token, refusals before the stream, the answer slot held until
+the answer is done), the two `test_info_*` tests, and the lines in two other tests that check the route, `anomaly_ids`
+and the stream and model-name parts of the page. The fake chatbot has no `on_event`, and `client` has no `model_name`.
+It lives in `tests/integration/` but needs neither MariaDB nor Qdrant: the chatbot is a fake.
 
 ```python
 # file: tests/integration/test_web.py
@@ -786,7 +857,7 @@ Open <http://localhost:8092>, enter a name and the token, and ask about your inc
   answered."
 - Sign in with a wrong token: the first question gets "The access token was not accepted."
 
-(Not run for this tutorial: *unverified*. The real page was seen on the testbed on 2026-12-15 doing the same: in
+(Not run for this tutorial: *unverified*. The first version of the real page was seen on the testbed on 2026-12-15 doing the same: in
 headless Chromium, `<img onerror>` shown as text; a second question while one was answered got 429; no token got 401.)
 
 Commit and tag: `git add -A && git commit -m "feat: chat page" && git tag v0.2.0`.
@@ -806,16 +877,28 @@ Commit and tag: `git add -A && git commit -m "feat: chat page" && git tag v0.2.0
   the [encrypted alternative](../architecture/topology.md#reaching-it-from-a-remote-machine). Keep yours on
   `127.0.0.1`.
 - **`textContent` shows markdown as it is.** The model sometimes writes `**bold**` despite the prompt, and the page then
-  shows the stars. That is the safe failure: the alternative would be turning model output into HTML.
+  shows the stars. That is the safe failure: the alternative would be turning model output into HTML. The real page
+  later got `renderAnswer` at the user's request (2026-12-17): it recognises lists and bold and builds elements for
+  them, still filled with `textContent`, so a `<b>` in an answer or an `<img onerror>` shows as text.
+- **Check that a stream really streams.** The security headers are a middleware, and a middleware can hold a stream back.
+  The project timestamped the lines of a live reply: the steps arrived as they happened (the `running` event at 1.16 s,
+  the model's answer at 11.16 s), so it does not ([concepts/ai-chatbot.md](../concepts/ai-chatbot.md)).
+- **Free the answer slot in the answer's thread.** In the real stream endpoint the thread that runs the chatbot frees
+  the slot; the request does not. A browser that leaves in the middle of an answer cannot start a second one on top of it,
+  and a test checks it.
+- **More visibility means more exposure.** Showing the full prompt (D25) has a consequence the project wrote down: user
+  names are declared, not verified, so anyone with the token who types another user's name sees that user's notes word
+  for word under "Notes recalled". The texts also cross the LAN in plain HTTP.
 
 ## Where this is in the real project
 | Mini Sentinel | Real code repository |
 |---|---|
-| `src/sentinel/web/app.py`, `static/chat.js`, `static/chat.css` | Same paths; the real files also stream the route of every question (`/api/chat/stream`), name the model (`/api/info`) and draw a ChatGPT-like page with a live "Process route" sidebar |
-| `src/sentinel/web/static/chat.html` | Same path; the real page has the two sidebars and the model name |
-| `tests/integration/test_web.py` | Same path; also tests the route, the stream and `/api/info` |
-| `sentinel web`, service `web`, volume `sentinel-chat` | Same, in `cli.py` and `compose.yaml` |
+| `src/sentinel/web/app.py` | Same path; the real file (315 lines) also has `/api/chat/stream` (NDJSON), `/api/info`, the route in every reply and `CachedModelName` |
+| `static/chat.js`, `static/chat.css`, `static/chat.html` | Same paths, but a different, larger page: the real one is ChatGPT-style with a live "Process route" sidebar, "Full texts" (D25) and formatted answers (601, 269 and 139 lines) |
+| `tests/integration/test_web.py` | Same path; 19 tests, this chapter shows 11 |
+| `sentinel web`, service `web`, volume `sentinel-chat` | Same, in `cli.py` and `compose.yaml`; the real ones also connect MariaDB and ClickHouse, which this tutorial's chatbot does not use |
 | The route of each answer, step by step, live | [topology.md, client route](../architecture/topology.md#client-route-one-chat-question), [concepts/ai-chatbot.md](../concepts/ai-chatbot.md) |
+| The data agent behind the page | [Chapter 16](16-data-agent.md), [D26](../decisions/d26-llm-data-agent.md) |
 | Who may use the page | Open question 8; [D22](../decisions/d22-chat-access.md) until then |
 
 Next: [chapter 15, test, ship and operate](15-test-ship-operate.md).

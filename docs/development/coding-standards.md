@@ -13,6 +13,13 @@ Project rules. They add to the general KB's `core/` rules
 2. **Check, then pass as a parameter.** Anything from a webhook, request or user chat that reaches a query,
    command, path or Zabbix API call is checked against a list of allowed values and passed as a query
    parameter, through one shared helper.
+   **Exception: SQL written by the chat model ([D26](../decisions/d26-llm-data-agent.md)).** Code never builds SQL
+   from user text. The model's SQL passes `agent/guard.py`: one SELECT with allowed
+   functions, on the 12 production databases (no test or system databases, no per-shard tables); in `data_em` and
+   the six lookup tables only listed columns, elsewhere any column except identifiers, numbers, addresses, message
+   content, secrets and nested types (blocked by name); no SETTINGS or FORMAT; `par_date` required on `data_em`;
+   row limit capped. It runs with `readonly=1`, `max_execution_time`,
+   `max_rows_to_read` and `max_result_rows`. Changing the allowed lists needs a decision record.
 3. **Limited queries.** Every query has a checked row limit and a timeout; a result that hit its limit says
    so.
 

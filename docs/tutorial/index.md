@@ -15,12 +15,16 @@ flowchart LR
   Z["Zabbix<br/>watches servers<br/>(ch. 9)"] --> R["Receiver<br/>front door<br/>(ch. 5)"]
   R --> Q[("Queue and incidents<br/>MariaDB<br/>(ch. 3-4)")]
   S["Scheduler<br/>checks data on time<br/>(ch. 10)"] --> Q
+  S --> K[("ClickHouse<br/>business numbers<br/>(ch. 10)")]
   Q --> W["Workers<br/>do the work<br/>(ch. 6)"]
   W --> M["Email<br/>(ch. 7-8)"]
   W --> V[("Memory<br/>Qdrant<br/>(ch. 11)")]
   U["You, in a browser<br/>(ch. 14)"] --> C["Chatbot<br/>(ch. 13)"]
   C --> V
   C --> L["Language model<br/>llama.cpp<br/>(ch. 12)"]
+  C --> A["Data agent<br/>guarded SQL<br/>(ch. 16)"]
+  A --> K
+  A --> L
 ```
 
 Think of a restaurant. The **receiver** is the waiter who writes down orders, the **queue** is the rail the
@@ -47,9 +51,11 @@ Do them in order: each one uses what the earlier ones built.
 | 13 | [The chatbot](13-chatbot.md) | Stopping the AI from making things up |
 | 14 | [The chat page](14-chat-page.md) | People need a place to ask, and strangers must not get in |
 | 15 | [Test, ship and operate](15-test-ship-operate.md) | Changing it without breaking it |
+| 16 | [The data agent](16-data-agent.md) | The answer is in a database, and the AI may not be trusted with it |
 
 Chapters 1-8 are a complete, useful product. If you stop there, you still have working alerts. Chapters 9-10
-add sources, and 11-14 add the AI.
+add sources, and 11-14 add the AI. Chapter 15 is about running and changing it, and chapter 16 lets the AI look
+into a database itself, behind a guard that does not trust it.
 
 Every chapter has the same parts: **the problem**, **the options**, **why this one**, **build it**, **check it
 works**, **lessons from the real build**, and **where this is in the real project**.
@@ -64,9 +70,16 @@ works**, **lessons from the real build**, and **where this is in the real projec
 - **The code follows the real code.** Every code block is the real file from the testbed repository, or a
   trimmed version of it. Paths, names, settings and function signatures are the same, and the text names every
   part it leaves out. Where a real file needs something from a later chapter, the chapter shows a smaller
-  version first and says which chapter replaces it. The source is the code repository as it was on 2026-12-17:
-  commit `0965c69` (tag `v0.4.0` plus the trend rule) and the uncommitted changes on top of it, which touch the
-  chatbot, the language model client, the chat page and the compose files (chapters 12-14).
+  version first and says which chapter replaces it. The source is the code repository at commit `eeb2587`
+  (tag `v0.7.4`, 2026-12-18), with two exceptions:
+  - Chapter 10 follows tag `v0.4.0`, the phase 3 version of the ClickHouse checks, whose files no longer exist
+    on `main`.
+  - Chapter 14's three page files (`chat.html`, `chat.js`, `chat.css`) are the first, simpler chat page; the
+    chapter describes how the current page differs.
+- **What the tutorial leaves out.** It does not rebuild phase 5 (anomalies found in each new batch day of the
+  ClickHouse table `data_em`, [D24](../decisions/d24-data-em-anomalies.md)). Chapter 10 keeps the small
+  version, which teaches the same ideas, and says what replaced it. The chat model's other routes in the real
+  chatbot (the daily anomaly digest, questions that name a date) are described in chapter 13 but not built.
 - **The tutorial as a whole has not been run** (*unverified*). The real files it is cut from were built and
   tested on the testbed; the trimmed versions and the chapter-by-chapter order were not. If a step fails, trust
   the error message over this page, compare with the real file, and see the troubleshooting table in

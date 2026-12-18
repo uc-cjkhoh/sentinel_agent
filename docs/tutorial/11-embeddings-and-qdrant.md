@@ -110,7 +110,7 @@ addresses answered on 2026-12-17 (checked with a `HEAD` request, not downloaded)
     volumes:
       - ${SENTINEL_MODELS_DIR:-/unified/user/cj/ai_agent/sentinel_models}:/models:ro
     ports:
-      - "0.0.0.0:8090:8080"
+      - "127.0.0.1:8090:8080"
     cpus: 3
 
   qdrant:
@@ -120,7 +120,7 @@ addresses answered on 2026-12-17 (checked with a `HEAD` request, not downloaded)
     volumes:
       - sentinel-qdrant:/qdrant/storage
     ports:
-      - "0.0.0.0:6333:6333"
+      - "127.0.0.1:6333:6333"
 ```
 
 And `sentinel-qdrant:` under `volumes:` at the bottom of the file. What the parts mean:
@@ -136,9 +136,8 @@ And `sentinel-qdrant:` under `volumes:` at the bottom of the file. What the part
   context. That buffer is about 2 GiB of the 4.65 GiB above.
 - **`--threads 3` and `cpus: 3`**: the testbed has 8 processor cores; the language model in chapter 12 takes 4.
 - **`profiles: [checks, chat]`**: the chatbot needs these two as well. The `chat` profile arrives in chapter 12.
-- **Ports.** The real project publishes these ports on all network interfaces (`0.0.0.0`) since 2026-12-16, at
-  the user's request on the shared testbed. Neither service has a login, so on your own computer write
-  `"127.0.0.1:8090:8080"` and `"127.0.0.1:6333:6333"` instead. Inside compose the containers reach each other as
+- **Ports.** Neither service has a login, so both are published on `127.0.0.1` only. The real file says `0.0.0.0`
+  (see [chapter 3](03-docker-and-database.md)). Inside compose the containers reach each other as
   `http://embeddings:8080` and `http://qdrant:6333` either way.
 
 The settings, with the addresses as seen from inside compose:
@@ -154,7 +153,11 @@ The settings, with the addresses as seen from inside compose:
 ```
 
 The two Zabbix settings are for Step 4, and both are optional. Regenerate the template:
-`uv run sentinel settings --example > .env.example`.
+`uv run sentinel settings --example > .env.example`. In the real file, the phase 5 settings sit right before the Zabbix
+ones: the ClickHouse cluster, batch (`batch_*`) and anomaly (`em_*`) settings, `chat_url` (the chat page address
+shown in the daily email) and `insights_collection: str = "data_insights"` (see the table in Step 3). The
+[table at the end of chapter 10](10-clickhouse-checks.md#where-this-is-in-the-real-project) lists what changed for
+ClickHouse. The values of the lines above are the same in the real file.
 
 ### Step 2: text in, numbers out
 ```python
@@ -314,6 +317,21 @@ Words and ideas:
   twice replaces it. Running the job twice is safe, again. `wait=True` returns only once Qdrant has stored it.
 - **`search`** returns the nearest points, each with its `score`. It keeps no score cutoff: chapter 13 decides which
   scores are good enough. `query_filter` is unused for incidents; chapter 13 uses it to keep each user's notes apart.
+
+**Three collections in the real project.** This chapter builds the first one.
+
+| Collection (setting) | Holds | Written by |
+|---|---|---|
+| `incident_context` (`SENTINEL_QDRANT_COLLECTION`) | One point per incident, point id = incident id. This is what `index-missing` and `index_incident` look after | `index_incident` jobs (this chapter) |
+| `chat_memory` (`SENTINEL_MEMORY_COLLECTION`) | A user's saved notes, kept apart per user | The chatbot (chapter 13) |
+| `data_insights` (`SENTINEL_INSIGHTS_COLLECTION`) | Only the **six table cards**: short texts saying what the `data_em` table and its lookup tables hold. Nothing about incidents | `index_em_day` jobs (phase 5) |
+
+Phase 5 first also stored a summary of each `data_em` batch day and every anomaly in `data_insights`. Since
+2026-12-18 ([D26](../decisions/d26-llm-data-agent.md)) it does not: the project recorded that such copies are hard
+to keep current, so Qdrant keeps what rarely changes (the cards) and the chat model reads live data instead
+([chapter 16](16-data-agent.md)). `index_em_day` now writes the cards only, and the command
+`sentinel prune-insights --kinds day,anomaly [--dry-run]` deleted the old day and anomaly points (it counts them
+first with `--dry-run`; the cards stay).
 
 ### Step 4: describe an incident in words, and save it
 Numbers alone tell a model little. The incident is first written out as a few plain sentences, and that text is
@@ -612,12 +630,12 @@ item value. It follows the same pattern as the "Item value at the problem" line 
 is for an incident recorded from a recovery alone: `apply_recovery` (Step 5) sets that flag.
 
 ### Step 5: queue it whenever an incident changes
-This is the final `incident_flow.py`, the same as the real file. New since chapter 8: the constant `SLOW`, the
+This is the final `incident_flow.py`, the same as the real file today. New since chapter 8: the constant `SLOW`, the
 function `queue_index`, and one call to it wherever an incident is opened, reopened or resolved.
 
 ```python
 # file: src/sentinel/handlers/incident_flow.py
-"""Shared problem/recovery rules for every event source (Zabbix, generic, ClickHouse).
+"""Shared problem/recovery rules for every event source (Zabbix and generic events).
 
 - A problem whose incident is already open does nothing.
 - A problem whose trigger resolved within the storm window reopens that incident
@@ -812,7 +830,10 @@ It clears `indexed_at` first: if the job dies for good, `indexed_at` stays empty
 the incident again. The index job has no `dedup_key`, so every change queues a fresh job; re-indexing overwrites,
 so extra jobs cost time but never harm.
 
-Register the handler. This is the final `registry.py`, the same as the real file:
+Register the handler. This is the final `registry.py` of the Mini Sentinel. It is not the real file of today:
+the real `main` has no `clickhouse_check` line (phase 5 removed it, see the note in
+[chapter 10](10-clickhouse-checks.md)) and lists `em_day`, `index_em_day` and `em_day_mail` instead. Keep the
+`clickhouse_check` line, because your chapter 10 handler needs it:
 
 ```python
 # file: src/sentinel/worker/registry.py
@@ -873,6 +894,8 @@ def index_missing(
   (into a new, empty collection).
 - `@app.command("index-missing")` names the command with a dash. The parameter is `all_` because `all` is a Python
   built-in.
+- It touches only `incident_context`. It never writes the `data_insights` collection, which has its own command,
+  `sentinel prune-insights`, in the real `cli.py`. This tutorial does not build that command.
 
 ## Check it works
 Start the new containers. The first start of `embeddings` loads the model, which takes a while:
@@ -1163,15 +1186,22 @@ Run the four checks, then commit: `git add -A && git commit -m "feat: incident m
 - **Changing the model means starting again.** Coordinates from two models are two different maps, so the code
   refuses a different vector size, and a model change means a new collection and `index-missing --all` (D18).
 - **The slow lane earns its place.** Seven seconds of embedding per incident never delays an email.
+- **Copies go stale.** Phase 5 copied each `data_em` day summary and anomaly into Qdrant (`data_insights`), and
+  the chatbot answered from those copies. The user judged them hard to keep current, so on 2026-12-18 the day and
+  anomaly points were deleted (8 day and 162 anomaly points, with `sentinel prune-insights`) and only the 6 table
+  cards stayed ([D26](../decisions/d26-llm-data-agent.md)).
 
 ## Where this is in the real project
 | Mini Sentinel | Real code repository |
 |---|---|
 | `src/sentinel/embeddings/client.py`, `vectorstore/qdrant.py`, `sources/zabbix_api.py` | Same paths, same content |
 | `src/sentinel/handlers/index_incident.py` | Same path; `build_text` also writes the item value at recovery |
-| `src/sentinel/handlers/incident_flow.py`, `worker/registry.py` | Same paths, same content (final versions) |
-| `index-missing [--all]` in `cli.py` | Same command |
-| `worker-slow`, `embeddings`, `qdrant` in `compose.yaml` | Same services, same content |
+| `src/sentinel/handlers/incident_flow.py` | Same path, same content (final version) |
+| `src/sentinel/worker/registry.py` | Same path. The real file has no `clickhouse_check` and has `em_day`, `index_em_day` and `em_day_mail` |
+| `index-missing [--all]` in `cli.py` | Same command. The real `cli.py` also has `prune-insights` for the `data_insights` collection |
+| `worker-slow`, `embeddings`, `qdrant` in `compose.yaml` | Same services, same content, except that the real ports say `0.0.0.0` |
+| `qdrant_collection` and the other settings above | Same names and values in `settings.py`, which also has `insights_collection`, `memory_collection` (chapter 13) and the phase 5 and 6 settings |
+| The collection `data_insights` | Written by `src/sentinel/handlers/index_em_day.py` (table cards only); cards built in `src/sentinel/anomaly/texts.py` |
 | A read-only Zabbix API user | `zabbix/setup_test_zabbix.py`, function `ensure_api_reader` |
 | `tests/integration/test_indexing.py` | Same path, with the Zabbix API fake and more cases |
 | How it behaves | [ai-chatbot.md, incident memory](../concepts/ai-chatbot.md#incident-memory-built) |

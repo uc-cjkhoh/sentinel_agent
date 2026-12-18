@@ -6,7 +6,7 @@ status: built (phases 1-5)
 
 Based on [the proposal](../reference/proposal.md). Built so far: the receiver, the message queue (MariaDB jobs
 table), the worker, warning emails for Zabbix and generic events, the embedding service and incident memory in
-Qdrant, the chatbot on a small web page (Qwen3-8B in llama.cpp, LangGraph), and anomalies found in each new
+Qdrant, the chatbot on a small web page (Qwen3.5-9B in llama.cpp, LangGraph; it also queries ClickHouse read only, D26), and anomalies found in each new
 batch day of the ClickHouse table `data_em` with the product's own threshold rules (phase 5,
 [D24](../decisions/d24-data-em-anomalies.md)).
 The reasons for each choice are in [../decisions/README.md](../decisions/README.md).
@@ -73,13 +73,13 @@ The reasons for each choice are in [../decisions/README.md](../decisions/README.
 | Scheduler | polls | ClickHouse | `system.parts` every 15 minutes for new or changed batch days of `data_em`; queues `em_day` |
 | Worker | reads data from | ClickHouse | `clickhouse-connect` over HTTPS; parameters only; `readonly=1` and limits sent with every query until a read-only account exists. Run on the real cluster (8 test days) |
 | Worker | reads / writes | MariaDB | Queue, incidents, notifications; phase 5: `source_batches`, `em_hourly`, `em_hourly_failures`, `anomalies` |
-| Worker | writes incident context (embedded) to | Qdrant | Built: collection `incident_context`, one point per incident; `data_insights` for data_em days, anomalies and table cards; runbooks later |
+| Worker | writes incident context (embedded) to | Qdrant | Built: collection `incident_context`, one point per incident; `data_insights` holds only the table cards since 2026-12-18 (D26; day and anomaly points removed); runbooks later |
 | Worker | warns | User | Email through SMTP ([D17](../decisions/d17-email-warnings-web-chat.md)); built, tested with Mailpit; company relay open (question 9) |
 | User | asks | Chatbot | Chat page on `10.168.50.40:8092` (LAN) behind a shared token ([D17](../decisions/d17-email-warnings-web-chat.md), [D22](../decisions/d22-chat-access.md), provisional) |
 | Chatbot | retrieves context from | Qdrant | `incident_context`, `data_insights` (limited to a date the question names) |
 | Chatbot | lists a day's anomalies from | MariaDB | When a question names a date |
 | Chatbot | reads and writes long-term memory in | Qdrant | `chat_memory`, notes per user ([D9](../decisions/d9-qdrant-long-term-memory.md), [D21](../decisions/d21-long-term-memory.md)) |
-| Chatbot | prompts | LLM runtime | Qwen3-8B Q4_K_M in llama.cpp (4B until 2026-12-16), thinking off ([D19](../decisions/d19-chat-model.md)) |
+| Chatbot | prompts | LLM runtime | Qwen3.5-9B Q4_K_M in llama.cpp since 2026-12-18 (Qwen3-8B from 2026-12-16, 4B before), thinking off ([D19](../decisions/d19-chat-model.md)) |
 | Chatbot | saves conversation state to | Checkpointer | Short-term memory only (one conversation); `SqliteSaver` on volume `sentinel-chat` ([D20](../decisions/d20-checkpoint-storage.md)). Long-term memory is in Qdrant |
 | Worker, Chatbot | embed text with | Embedding model | |
 

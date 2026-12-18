@@ -201,7 +201,9 @@ The ideas in it:
 - `flap_count` is always 0 until chapter 8, so that line stays quiet for now.
 
 The real file also has `render_digest`, the summary email. It needs settings from chapter 8, so chapter 8 adds
-it.
+it. It has one more function, `render_em_day`, the daily summary of phase 5 ([chapter 10](10-clickhouse-checks.md)
+explains where that came from). Its import line is `from typing import Any, Literal`; only `render_em_day` uses
+`Any`, so the block above keeps `Literal` alone (an unused import would fail `ruff check`).
 
 ### Step 3: send it
 ```python
@@ -335,7 +337,7 @@ severity floor in `apply_problem`.
 
 ```python
 # file: src/sentinel/handlers/incident_flow.py
-"""Shared problem/recovery rules for every event source (Zabbix, generic, ClickHouse).
+"""Shared problem/recovery rules for every event source (Zabbix and generic events).
 
 - A problem whose incident is already open does nothing.
 - Otherwise a new incident opens; at or above min_severity a notification is queued.
@@ -685,7 +687,7 @@ passes the message: `ctx.mailer(msg)`.
     image: axllent/mailpit:v1.35.1
     profiles: [mail-test]
     ports:
-      - "0.0.0.0:8025:8025"  # web page and API; SMTP 1025 only inside compose
+      - "127.0.0.1:8025:8025"  # web page and API; SMTP 1025 only inside compose
 ```
 
 - Mailpit has its own **profile**, `mail-test`, so it starts only when you ask for it. A test mailbox has no
@@ -693,8 +695,8 @@ passes the message: `ctx.mailer(msg)`.
 - Only the web page (8025) is published. The SMTP port 1025 stays inside compose, where the worker reaches it as
   `mailpit:1025`. This is why the settings say `mailpit`, and why `uv run sentinel worker` on your own computer
   could not send to it.
-- The real project publishes 8025 on all network interfaces (`0.0.0.0`), at the user's request on the shared
-  testbed. Mailpit has no login, so on your own computer write `"127.0.0.1:8025:8025"` instead.
+- The real file publishes 8025 on `0.0.0.0` (see [chapter 3](03-docker-and-database.md)). Mailpit has no login,
+  so keep `127.0.0.1` on your own computer.
 
 ### Step 7: tests
 First the shared test helpers. Replace the whole file with the real one: the new piece is `FakeMailer`, a stand-in
@@ -774,6 +776,10 @@ def queued(conn: Connection, job_type: str) -> list[Any]:
         ).all()
     )
 ```
+
+The real `tests/helpers.py` has two more classes after `queued`: `FakeClickHouse` and `FakeClickHouseResult`.
+They came with phase 5, when the test ClickHouse was removed, and answer a query by a marker found in its SQL.
+Chapter 10 builds its tests differently (its own small fake), so you do not need them here.
 
 Unit tests for the email text. They need no database.
 
@@ -1414,13 +1420,14 @@ Commit: `git add -A && git commit -m "feat: warning emails"`.
 ## Where this is in the real project
 | Mini Sentinel | Real code repository |
 |---|---|
-| `src/sentinel/notify/messages.py` | Same path; the real file also has `render_digest` (chapter 8) |
+| `src/sentinel/notify/messages.py` | Same path; the real file also has `render_digest` (chapter 8) and `render_em_day` (phase 5), and imports `Any` for it |
 | `src/sentinel/notify/smtp_mail.py` | Same path, same file |
 | `src/sentinel/handlers/notify_email.py` | Same path; the real file adds the storm guard and `handle_notify_digest` (chapter 8) |
 | `src/sentinel/handlers/incident_flow.py` | Same path; the real file adds flapping (chapter 8) and `queue_index` (chapter 11) |
 | `src/sentinel/worker/main.py` | Same path, same file |
-| `tests/helpers.py`, `tests/integration/test_alert_flow.py` | Same paths, same files |
-| `tests/unit/test_messages.py`, `tests/integration/test_notify.py`, `tests/integration/test_event_handlers.py` | Same paths; the real files have the tests chapter 8 adds, and a few more |
+| `tests/helpers.py` | Same path; the real file adds `FakeClickHouse` and `FakeClickHouseResult` at the end (phase 5) |
+| `tests/integration/test_alert_flow.py` | Same path, same file |
+| `tests/unit/test_messages.py`, `tests/integration/test_notify.py`, `tests/integration/test_event_handlers.py` | Same paths; the real files have the tests chapter 8 adds, and a few more. `test_messages.py` also has `test_em_day_email` (phase 5) |
 | Mailpit | `compose.yaml`, service `mailpit`, profile `mail-test` |
 | The rules (severity floor, one email of each kind, at-least-once) | [design.md, behaviour rules](../architecture/design.md#behaviour-rules) |
 

@@ -60,7 +60,7 @@ flowchart LR
       end
 
       subgraph AI["AI"]
-        LLM["llama.cpp server<br/>llm, Qwen3-8B<br/>8091:8080"]
+        LLM["llama.cpp server<br/>llm, Qwen3.5-9B<br/>8091:8080"]
         EMB["llama.cpp server<br/>embeddings, Qwen3-Embedding-4B<br/>8090:8080"]
         QDRANT[("Qdrant<br/>qdrant<br/>6333:6333")]
       end
@@ -199,7 +199,7 @@ A production SMTP relay would use STARTTLS (setting `SENTINEL_SMTP_STARTTLS`); n
 | worker-slow | container, profile `checks` | `sentinel worker --lanes slow` | none | running | `index_incident` jobs (Zabbix values, embedding, Qdrant upsert) and `index_em_day` jobs (`data_insights`) |
 | embeddings | container, profiles `checks`, `chat` | `ghcr.io/ggml-org/llama.cpp:server`, Qwen3-Embedding-4B Q4_K_M, 3 vCPU | `0.0.0.0:8090` to `8080` | running | Turns text into vectors (`/v1/embeddings`) |
 | qdrant | container, profiles `checks`, `chat` | `qdrant/qdrant:latest` | `0.0.0.0:6333` to `6333` (gRPC `6334` not published, not used) | running | Collections `incident_context` (one point per incident), `chat_memory` (notes per user) and `data_insights` (data_em days, anomalies, table cards); volume `sentinel-qdrant` |
-| llm | container, profile `chat` | `ghcr.io/ggml-org/llama.cpp:server`, Qwen3-8B Q4_K_M, 4 vCPU, thinking off | `0.0.0.0:8091` to `8080` | running | Chat model (`/v1/chat/completions`), one request at a time; `/v1/models` names the loaded file |
+| llm | container, profile `chat` | `ghcr.io/ggml-org/llama.cpp:server`, Qwen3.5-9B Q4_K_M (since 2026-12-18; `SENTINEL_LLM_MODEL` in `.env`), 4 vCPU, context 8192 (since 2026-12-18), thinking off | `0.0.0.0:8091` to `8080` | running | Chat model (`/v1/chat/completions`), one request at a time; `/v1/models` names the loaded file |
 | web | container, profile `chat` | `sentinel web --host 0.0.0.0` | `0.0.0.0:8092` to `8092` | running | Chat page; `/api/chat`, `/api/chat/stream` (live route) and `/api/info` (model name) behind `SENTINEL_WEB_TOKEN`; the LangGraph chatbot; volume `sentinel-chat` |
 | app | container, profile `tools` | `sentinel ...` one-off (`migrate`, `index-missing`) | none | runs only when called | Schema migrations and re-queuing missed index jobs |
 | Model files | host folder, mounted read-only | `/unified/user/cj/ai_agent/sentinel_models` | none | n/a | GGUF files for `embeddings` and `llm` |
@@ -238,7 +238,7 @@ they keep their numbers and reach the real ones. R8 and R13 reach the real Click
 | R14 | worker-slow | mariadb | `3306`, MySQL | Claims `index_incident` and `index_em_day` jobs, reads the incident or the day's anomalies, marks them indexed |
 | R15 | worker-slow | zabbix-web | `8080`, HTTP `POST /api_jsonrpc.php` | `trigger.get` and `history.get` with the read-only API token (`sentinel-api-ro`), values from 30 minutes before to 5 after |
 | R16 | worker-slow | embeddings | `8080`, HTTP `POST /v1/embeddings` | Turns the incident text, or a day's summary, anomalies and table cards, into vectors |
-| R17 | worker-slow | qdrant | `6333`, HTTP | Upserts the incident into `incident_context` (point id = incident id); upserts a day's records into `data_insights` and deletes those of removed anomalies |
+| R17 | worker-slow | qdrant | `6333`, HTTP | Upserts the incident into `incident_context` (point id = incident id); since 2026-12-18 (D26) only the table cards into `data_insights`, and deletes any day or anomaly point left |
 | R18 | Browser | sshd | `22`, SSH | Optional: `ssh -L 8092:127.0.0.1:8092 unified@10.168.50.40` encrypts the same requests |
 | R19 | Browser | web | `8092`, HTTP `GET /`, `/static/*`, `GET /api/info`, `POST /api/chat/stream` (the page), `POST /api/chat` | The browser opens `http://10.168.50.40:8092` directly over the LAN (or through R18) |
 | R20 | web | embeddings | `8080`, HTTP `POST /v1/embeddings` | Embeds the question (and a note to remember) once per turn |
@@ -250,6 +250,7 @@ they keep their numbers and reach the real ones. R8 and R13 reach the real Click
 | R26 | Browser or other client | every other published port | HTTP or MySQL, per port | Direct from the LAN (Qdrant dashboard, Mailpit, Zabbix UI, MariaDB, ...), or tunnelled like R18; drawn once, to the receiver. See [Reaching it from a remote machine](#reaching-it-from-a-remote-machine) |
 | R27 | mariadb, qdrant, zabbix-db | their volumes | file | Data kept across restarts (`web` uses `sentinel-chat`, R23) |
 | R28 | web | mariadb | `3306`, MySQL | When a question names a date: reads the batch days' years and that day's anomalies (read only) |
+| R29 | web | ClickHouse `ch_cluster` (10.168.49.13, fallback .14) | `8443`, HTTPS, read only | Phase 6 data agent ([D26](../decisions/d26-llm-data-agent.md)): runs the guarded SQL the chat model writes, with `readonly=1` and limits, on the 12 production databases (since 2026-12-18), and the `describe` lookups on `system.tables` / `system.columns`. Only when `SENTINEL_AGENT_ENABLED=true`: **on since 2026-12-18** |
 
 ### Test only
 Inside the test Zabbix stack.

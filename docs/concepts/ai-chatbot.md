@@ -20,7 +20,7 @@ then given to the model with the question.
 | Embeddings | Qwen3-Embedding-4B Q4_K_M in llama.cpp, compose service `embeddings` (3 vCPU) | [D3](../decisions/d3-embedding-model.md), [D18](../decisions/d18-embedding-model-size.md) |
 | Vector store | Qdrant, compose service `qdrant`, collections `incident_context` and `chat_memory` | [D4](../decisions/d4-qdrant.md) |
 | Long-term memory | Notes the user asks to be remembered, per user, in `chat_memory` | [D9](../decisions/d9-qdrant-long-term-memory.md), [D21](../decisions/d21-long-term-memory.md) |
-| Chat model | Qwen3-8B Q4_K_M in llama.cpp, compose service `llm` (4 vCPU, thinking off) | [D6](../decisions/d6-llm-runtime.md), [D19](../decisions/d19-chat-model.md) |
+| Chat model | Qwen3.5-9B Q4_K_M in llama.cpp since 2026-12-18 (Qwen3-8B before), compose service `llm` (4 vCPU, thinking off) | [D6](../decisions/d6-llm-runtime.md), [D19](../decisions/d19-chat-model.md) |
 | Chat page | `sentinel web`, compose service `web` on `0.0.0.0:8092` (LAN) | [D17](../decisions/d17-email-warnings-web-chat.md), [D22](../decisions/d22-chat-access.md) |
 
 ## Incident memory (built)
@@ -39,7 +39,10 @@ then given to the model with the question.
 - The Zabbix API user has its own role: only `trigger.get`, `history.get` and `hostgroup.get`, no UI and no
   actions (acknowledging and scripts are refused, seen on the test Zabbix).
 
-## data_em records (built, phase 5)
+## data_em records (built, phase 5; Qdrant part removed 2026-12-18)
+> Since 2026-12-18 (D26) `data_insights` holds only the table cards; the day summaries and anomalies below are
+> read from MariaDB at question time instead of from Qdrant, and data questions go to the agent.
+
 [D24](../decisions/d24-data-em-anomalies.md). Collection `data_insights` (`SENTINEL_INSIGHTS_COLLECTION`,
 same embedding model and size as incidents), filled by the `index_em_day` job after each batch day:
 - one **day summary** per day (rows, hours, events and success rate, the countries with most events, anomaly
@@ -255,6 +258,22 @@ message scrolls inside its box, inside the panel; `<img onerror>` in the message
 text and never ran; the page did not scroll. Live as `claude-check`: the two messages shown summed to 2016
 characters, the route's own count; the answer came 36 s later. Alpine's default mirror was too slow on the
 testbed that day; the throwaway container used `dl-cdn.alpinelinux.org`.
+
+## Data agent (phase 6, on since 2026-12-18; [D26](../decisions/d26-llm-data-agent.md))
+The direction the user chose on 2026-12-17: Qdrant keeps what rarely changes (table cards, the threshold
+rules), and the chat model reasons over live data instead of day summaries copied into Qdrant.
+- When `SENTINEL_AGENT_ENABLED=true` (and `readonly=1` is sent or the account is confirmed read only), a
+  question with no incident record that is not the undated digest and does not mention anomalies goes to the
+  graph node `agent` instead of `answer`.
+- The model sees today's date, the loaded `par_date` range, the 12 production databases (one line each) and
+  the `data_em` schema, and calls `describe` (tables, readable columns) or `run_sql` up to 6 times; each SQL passes the guard (`agent/guard.py`) and runs read only with limits on `ch_cluster` (R29).
+  It then answers from the rows. Every turn and query is a step on the live route, with the SQL that ran.
+- Thinking can be on or off by settings (`SENTINEL_AGENT_TEMPLATE_KWARGS`, `SENTINEL_AGENT_THINK_TOKENS`) plus
+  the `llm` server's `--reasoning` options. Test results for Qwen3.5-9B and K2-Horizon-7B: D26.
+- An undated question about anomalies goes to the digest, not the agent; since `v0.7.3` one that only names
+  `data_em` or ClickHouse goes to the agent (D26).
+- `data_insights` holds only the table cards; the `day:` and `anomaly:` points were deleted on 2026-12-18 (plan
+  Task 9, `sentinel prune-insights`).
 
 ## Known limits
 - "clickhouse" alone is enough for the reply written without the model, so "Any incidents from

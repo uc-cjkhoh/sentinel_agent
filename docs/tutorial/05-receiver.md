@@ -640,7 +640,7 @@ The imports sit inside the function so that `sentinel settings --example` does n
     command: ["receiver", "--host", "0.0.0.0", "--port", "8080"]
     restart: unless-stopped
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
 ```
 
 - `<<: *app` copies the shared block from chapter 3: the image, `.env`, the database address and "wait for
@@ -649,10 +649,8 @@ The imports sit inside the function so that `sentinel settings --example` does n
 - `restart: unless-stopped` brings it back after a crash or a reboot.
 - `--host 0.0.0.0` inside the container means "answer on every network card of the container", which is how
   Docker's port mapping reaches it.
-- `"8080:8080"` publishes port 8080 on **every** network card of your computer. The real testbed publishes every
-  port to the LAN at the user's request ([topology](../architecture/topology.md)); here the token guards the
-  door. On your own laptop, write `"127.0.0.1:8080:8080"` instead,
-  so only your own computer can knock.
+- `"127.0.0.1:8080:8080"` publishes port 8080 on your own computer only. The real file says `"8080:8080"`, which
+  opens it to the whole network (see [chapter 3](03-docker-and-database.md)); there the token guards the door.
 
 ### Step 9: tests against the real database
 The real receiver tests send requests to the app with FastAPI's `TestClient` and look at the `sentinel_test`
@@ -871,7 +869,7 @@ Commit: `git add -A && git commit -m "feat: receiver"`.
 | Mini Sentinel | Real code repository |
 |---|---|
 | `src/sentinel/receiver/` | Same files, same code |
-| `receiver` command and service | Same in `src/sentinel/cli.py` and `compose.yaml` |
+| `receiver` command and service | Same in `src/sentinel/cli.py`; the same service in `compose.yaml`, except the port line (`8080:8080` in the real file) |
 | Tests | `tests/unit/test_schemas.py`, `tests/integration/test_receiver.py` (more cases) |
 | The message format | [design.md, Interfaces](../architecture/design.md#interfaces) |
 

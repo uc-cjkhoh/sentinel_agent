@@ -34,7 +34,8 @@ get the anomaly's details: subject, time, actual and comparison values, and the 
 ## Non-goals
 - Other tables or databases; a catalog of the whole cluster (both later).
 - Statistical baselines (step 2).
-- The LLM writing SQL. Every query is fixed in code, with values passed as parameters.
+- The LLM writing SQL. Every query is fixed in code, with values passed as parameters. *Superseded for the chat
+  page by [D26](d26-llm-data-agent.md) (on since 2026-12-18); the batch job still uses fixed queries.*
 - `report_kpi` reproduction: its totals differ from `data_em` (30.6M LU attempts versus ~16M LU-type
   events on 5 Aug), so this design computes the rules' metrics from `data_em` itself.
 

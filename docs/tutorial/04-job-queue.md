@@ -292,6 +292,12 @@ text and are never glued into it. If someone sends the subject `'; DROP TABLE jo
 text. Gluing strings together would let them run commands in your database. This attack is called **SQL
 injection**.
 
+The real project makes this a golden rule: check anything that comes from outside, and pass it as a parameter,
+before it reaches a query, a command or a prompt ([coding standards](../development/coding-standards.md), rule
+2). There is exactly one exception. In phase 6 the chat model writes SQL itself
+([D26](../decisions/d26-llm-data-agent.md), [chapter 16](16-data-agent.md)). That SQL is not passed as
+parameters. It runs only after a guard (`agent/guard.py`) accepts it, and it always runs read only.
+
 ### Step 5: the queue, part 3: finishing a job
 ```python
 # add to: src/sentinel/queue/repository.py (at the end)

@@ -28,13 +28,14 @@ gives reasons, so those files say "not stated" instead of guessing.
 | D16 | Test ClickHouse in the `clickhouse-testenv` image for phase 3 (superseded by D24) | [d16-clickhouse-testenv.md](d16-clickhouse-testenv.md) |
 | D17 | Warnings by email; chatbot on a small web page | [d17-email-warnings-web-chat.md](d17-email-warnings-web-chat.md) |
 | D18 | Qwen3-Embedding-4B at Q4_K_M in llama.cpp (provisional, builder's call) | [d18-embedding-model-size.md](d18-embedding-model-size.md) |
-| D19 | Qwen3-8B Q4_K_M as the chat model since 2026-12-16 (was 4B), 4 CPUs, thinking off | [d19-chat-model.md](d19-chat-model.md) |
+| D19 | Qwen3.5-9B Q4_K_M as the chat model since 2026-12-18 (Qwen3-8B from 2026-12-16, 4B before), 4 CPUs, thinking off | [d19-chat-model.md](d19-chat-model.md) |
 | D20 | LangGraph checkpoints in SQLite on a volume (provisional) | [d20-checkpoint-storage.md](d20-checkpoint-storage.md) |
 | D21 | Long-term memory as explicit "remember" notes per user (provisional) | [d21-long-term-memory.md](d21-long-term-memory.md) |
 | D22 | Chat page behind a shared token, one answer at a time (provisional; LAN-wide since the user's 2026-12-16 override) | [d22-chat-access.md](d22-chat-access.md) |
 | D23 | ~~Prefect UI shows every worker job~~ (removed for good 2026-12-16, user's request) | [d23-prefect-job-monitoring.md](d23-prefect-job-monitoring.md) |
 | D24 | Anomalies in `roam353_report_celcom.data_em` from the product's threshold rules, explained on the chat page (built, phase 5) | [d24-data-em-anomalies.md](d24-data-em-anomalies.md) |
 | D25 | The chat page shows the full texts of each route step, the whole prompt included (user's request; `SENTINEL_CHAT_SHOW_PROMPT`) | [d25-chat-route-full-texts.md](d25-chat-route-full-texts.md) |
+| D26 | The chat model investigates `data_em` itself through one guarded `run_sql` tool (on since 2026-12-18 with Qwen3.5-9B, thinking off; earlier: guard approved for tests only) | [d26-llm-data-agent.md](d26-llm-data-agent.md) |
 
 ## Open questions
 Things the proposal leaves open. Each becomes a decision file once answered.

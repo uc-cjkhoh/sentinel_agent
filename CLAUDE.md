@@ -17,8 +17,8 @@
 
 ## 2. Where the code is
 - Code root: `sentinel_agent_codebase/` on the testbed 10.168.50.40, where all development and testing
-  happen ([D14](docs/decisions/d14-testbed-development.md)). Phases 0-5 are built and merged into `main`, tag `v0.5.0` (local git, no remote;
-  phase 5 is [D24](docs/decisions/d24-data-em-anomalies.md)); new files are planned in
+  happen ([D14](docs/decisions/d14-testbed-development.md)). Phases 0-6 are built and merged into `main`, tag `v0.7.0` (local git, no remote;
+  phase 5 is [D24](docs/decisions/d24-data-em-anomalies.md), phase 6 [D26](docs/decisions/d26-llm-data-agent.md)); new files are planned in
   [docs/architecture/code-layout.md](docs/architecture/code-layout.md).
 - This machine holds only the KB: never create code, environments or containers here.
 - This KB (`/unified/user/cj/ai_agent/sentinel_agent_kb/`) holds docs only. Never put code in it.
@@ -29,7 +29,11 @@ Full text: [docs/development/coding-standards.md](docs/development/coding-standa
 - Every server change: only read from data sources (Zabbix, ClickHouse, monitored databases) unless a
   write is approved. MariaDB is Sentinel Agent's own database (it holds the queue, D10).
 - Every server change: check anything that comes from outside, and pass it as a parameter, before it
-  reaches a query, command or prompt.
+  reaches a query, command or prompt. One exception ([D26](docs/decisions/d26-llm-data-agent.md)): SQL the chat
+  model writes for the data agent is not passed as parameters; it runs only after `agent/guard.py` accepts it
+  (one SELECT with allowed functions on the 12 production databases; in `data_em` and the six lookup tables only
+  listed columns, elsewhere any column except identifiers, numbers, addresses, message content, secrets and nested
+  types, blocked by name; `par_date` required on `data_em`; row limit enforced) and always read only (`readonly=1` plus time, row and memory limits).
 - Every server change: secrets only in `docs/operations/credentials.local.md` or a secret store, never in
   code, logs, prompts sent to the LLM, or docs.
 - Every server change: the receiver never does the work; it adds a job to the queue and returns. Running a
@@ -42,11 +46,13 @@ Full text: [docs/development/coding-standards.md](docs/development/coding-standa
 Zabbix / other sources --webhook or request--> Receiver (FastAPI)
       --> Message queue --> Worker --> reads sources, spots a problem, sends a warning
                                    --> stores incident context in Qdrant (embeddings)
-ClickHouse data_em batch day --scheduler--> em_day job --> threshold rules --> anomalies, daily email, Qdrant
-User question --> AI chatbot (LangGraph + self-hosted LLM) --> retrieves from Qdrant --> explanation
+ClickHouse data_em batch day --scheduler--> em_day job --> threshold rules --> anomalies, daily email
+User question --> AI chatbot (LangGraph + self-hosted LLM) --> retrieves from Qdrant, or queries ClickHouse
+                  read only (agent, D26) --> explanation
 ```
 All built: queue, receiver, worker and warning emails (phases 1-2), incident memory in Qdrant (phase 3), the
-chatbot on a web page (phase 4), anomalies in ClickHouse `data_em` explained on the chat page (phase 5). More detail:
+chatbot on a web page (phase 4), anomalies in ClickHouse `data_em` explained on the chat page (phase 5), the data agent that queries ClickHouse
+itself (phase 6). Qdrant holds incidents and table cards only. More detail:
 [docs/architecture/overview.md](docs/architecture/overview.md).
 
 ## 5. Build, run, test, deploy
@@ -153,7 +159,7 @@ sentinel_agent_kb/
     │   ├── backlog/          index.md + one file per topic
     │   │   └── implementation-plan/   index.md + phase-0..phase-5 plan files
     │   └── run-logs/blocked.md
-    └── tutorial/             beginner's tutorial: index.md + 01-..15-*.md, one chapter per part
+    └── tutorial/             beginner's tutorial: index.md + 01-..16-*.md, one chapter per part
 ```
 
 ## 9. Where things live

@@ -274,13 +274,13 @@ function that takes an email and sends it; it gets a real job in chapter 7. Pass
 handler making its own, is what lets tests hand in fakes.
 
 ### Step 4: decide what an event means
-Every source (Zabbix, other programs, and later the ClickHouse checks) follows the same problem and recovery
+Every source (Zabbix, other programs, and in chapter 10 the small ClickHouse checks) follows the same problem and recovery
 rules, so they live in one shared file. This is a **reduced** version: chapter 7 adds the email jobs, chapter 8
 adds flapping, and chapter 11 adds the incident memory. Each of those chapters gives the whole file again.
 
 ```python
 # file: src/sentinel/handlers/incident_flow.py
-"""Shared problem/recovery rules for every event source (Zabbix, generic, ClickHouse).
+"""Shared problem/recovery rules for every event source (Zabbix and generic events).
 
 - A problem whose incident is already open does nothing.
 - Otherwise a new incident opens.
@@ -1096,9 +1096,9 @@ Commit: `git add -A && git commit -m "feat: worker and incidents"`.
 | Mini Sentinel | Real code repository |
 |---|---|
 | `src/sentinel/incidents/repository.py`, `handlers/__init__.py`, `zabbix_event.py`, `generic_event.py` | Same paths, same code |
-| `src/sentinel/handlers/incident_flow.py` | Same path; the real file also queues emails (ch. 7), reopens flapping incidents (ch. 8) and queues indexing (ch. 11) |
+| `src/sentinel/handlers/incident_flow.py` | Same path; the real file also queues emails (ch. 7), reopens flapping incidents (ch. 8) and queues indexing (ch. 11). Its docstring names Zabbix and generic events as the sources, which is what the block above says |
 | `src/sentinel/worker/main.py` | Same path; the real one sends email with `partial(send_email, settings)` |
-| `src/sentinel/worker/registry.py` | Same path; the real one has six job types |
+| `src/sentinel/worker/registry.py` | Same path; the real one has eight job types: the five from chapters 6-8 and 11 (`zabbix_event`, `generic_event`, `notify_email`, `notify_digest`, `index_incident`) and three from phase 5 (`em_day`, `index_em_day`, `em_day_mail`). It has no `clickhouse_check` any more (chapter 10 explains) |
 | `sentinel worker --lanes alerts` and `worker-alerts` | Same in `cli.py` and `compose.yaml` |
 | All the rules | [design.md, Behaviour rules](../architecture/design.md#behaviour-rules) |
 

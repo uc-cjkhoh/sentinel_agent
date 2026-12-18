@@ -120,6 +120,9 @@ for d in src/sentinel/*/; do touch "$d/__init__.py"; done
 touch tests/__init__.py
 ```
 
+`rules` and `config/rules` are for chapter 10's small checks. The real project has since replaced them with an
+`anomaly/` folder (phase 5, which chapter 10 explains but does not build) and added `agent/` (phase 6, chapter 16).
+
 The tests are split the way the real project splits them. `tests/unit/` holds tests that need nothing running;
 `tests/integration/` holds tests that need the database (from chapter 3). Only `tests/` itself gets an
 `__init__.py`, as in the real repository.
@@ -210,6 +213,9 @@ Every later chapter that needs a new setting adds it inside the class, after the
 class has 40 settings. The real file's validator also checks `web_token` (chapter 14 adds it to the
 list); it is left out here because a validator for a field that does not exist yet is an error.
 
+The real file has grown past that: it now has 64 settings, because phase 5 added ClickHouse, batch and anomaly
+settings and phase 6 added the data agent's. Chapters 10, 11 and 16 say which of them they use.
+
 ### Step 5: the command line
 ```python
 # file: src/sentinel/cli.py
@@ -255,7 +261,9 @@ def main() -> None:
   stays cheap.
 
 Each later chapter adds one command to `cli.py`: `migrate` (chapter 3), `receiver` (5), `worker` (6),
-`scheduler` (10), `index-missing` (11) and `web` (14).
+`scheduler` (10), `index-missing` (11) and `web` (14). The real file also has `prune-insights` (chapter 11
+mentions it) and `agent-eval`, which runs the data agent's test questions; this tutorial does not build
+`agent-eval`.
 
 ### Step 6: logs that hide secrets
 Every command from chapter 3 on writes a log: a running diary of what the program did. We set up the format
@@ -384,7 +392,8 @@ def make_settings(**over: Any) -> Settings:
 - The three mail values are for chapter 7. Until then `Settings` has no such fields, and `extra="ignore"` drops
   them quietly. They are here so that this function never has to change.
 - The real file also has a fake mailer, a handler context and builders for test events. Chapters 6 and 7 add
-  them, which is why the description at the top already mentions them.
+  them, which is why the description at the top already mentions them. It has two more classes, `FakeClickHouse`
+  and `FakeClickHouseResult`, from phase 5, when the test ClickHouse was removed (chapter 7 names them).
 
 Now the tests themselves. This is the real settings test file, minus what needs later chapters:
 
@@ -539,11 +548,11 @@ git commit -m "feat: settings, secret-hiding logger and CLI"
 ## Where this is in the real project
 | Mini Sentinel | Real code repository |
 |---|---|
-| `src/sentinel/settings.py` | Same path. The real file has 40 settings (chapters 4-14) and a second validator, `_known_severity` (chapter 7) |
-| `src/sentinel/cli.py` | Same path, plus the commands added in chapters 3, 5, 6, 10, 11 and 14 |
+| `src/sentinel/settings.py` | Same path. Your file ends chapter 14 with 40 settings. The real file has 64 (no `rules_file` any more; new ClickHouse, batch, anomaly and agent settings) and more validators: `_known_severity` (chapter 7), `_json_object` and `_known_trend_mode`, plus the method `agent_ready()` |
+| `src/sentinel/cli.py` | Same path, plus the commands added in chapters 3, 5, 6, 10, 11 and 14, and `prune-insights` and `agent-eval` |
 | `src/sentinel/log.py`, `src/sentinel/__init__.py` | Same paths, same code |
 | `tests/unit/test_settings.py`, `tests/unit/test_log.py` | Same paths; the settings tests cut above are in the real file |
-| `tests/helpers.py` | Same path, plus `FakeMailer`, `make_ctx` and event builders |
+| `tests/helpers.py` | Same path, plus `FakeMailer`, `make_ctx`, event builders and (phase 5) `FakeClickHouse` |
 | `pyproject.toml`, `uv.lock`, `.python-version`, `.env.example` | Same paths |
 | The four checks | [CLAUDE.md](../../CLAUDE.md) section 5, [coding standards](../development/coding-standards.md) |
 

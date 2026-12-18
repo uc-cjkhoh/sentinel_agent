@@ -6,6 +6,28 @@ components: [clickhouse/setup_test_clickhouse.sh, config/rules/example.yaml, src
 **You will:** watch numbers inside a database, with rules that anyone can edit in a text file.
 **Before this:** [chapter 8](08-storm-guard.md) (chapter 9 is not required).
 
+> **Read this first: this chapter builds the phase 3 version.** It is cut from the ClickHouse checks as they were at
+> tag `v0.4.0`. The trend rule `api_tps_drop` and its tests came in a later commit (`d80eb66`), so
+> `git show 0965c69:<path>` has every file this chapter is cut from. The files exist in the real project's history:
+> `git show v0.4.0:<path>` shows them at the tag. The commit `9d21ab8` removed them from `main`.
+>
+> **Phase 5 ([D24](../decisions/d24-data-em-anomalies.md)) removed all of it from `main`:** `config/rules/`,
+> `src/sentinel/rules/`, `handlers/clickhouse_check.py`, `clickhouse/` and the test ClickHouse. It replaced them with:
+> - a scheduler that finds settled batch days of the table `data_em` (`scheduler/batches.py`), and the jobs
+>   `em_day`, `index_em_day` and `em_day_mail`;
+> - `anomaly/`, where the product's own threshold rules are read from ClickHouse itself (`rules.py`,
+>   `em_source.py`, `evaluate.py`, `repository.py`, `texts.py`);
+> - new tables `source_batches`, `em_hourly`, `em_hourly_failures` and `anomalies` (migration `0004`; migration
+>   `0003` closes the open incidents of the removed checks);
+> - one summary email per day instead of one email per breach;
+> - a rewritten `sources/clickhouse.py`: an HTTPS cluster with a fallback host, `readonly=1` and limits sent
+>   with every query, and no test ClickHouse (tests use `FakeClickHouse` in `tests/helpers.py`).
+>
+> **Why the small version stays here.** It teaches the same ideas: a regular question, a threshold, and a breach
+> that becomes an incident. You also need a ClickHouse to try things on, and the one you start in step 1 is
+> that. [Chapter 16](16-data-agent.md), the data agent, uses this chapter's `test.tps` table. Where a sentence
+> below is no longer true of the real project, the text says so. The last section lists what became of each file.
+
 ## The problem
 All servers are green, yet the shop sells nothing: a payment provider stopped answering, and sales fell from 100
 per second to 3. Zabbix watches *machines*. Nobody watches the *business numbers*, which sit in an analytics
@@ -41,8 +63,8 @@ echo "SENTINEL_CLICKHOUSE_PASSWORD=$(openssl rand -hex 16)" >> .env
 mkdir -p clickhouse config/rules src/sentinel/rules src/sentinel/scheduler src/sentinel/sources
 ```
 
-The real project starts its test ClickHouse with a script, not from `compose.yaml`
-([D16](../decisions/d16-clickhouse-testenv.md)). The script joins the compose network under the name `clickhouse`,
+The real project started its test ClickHouse with a script, not from `compose.yaml`
+([D16](../decisions/d16-clickhouse-testenv.md), since superseded by D24). The script joins the compose network under the name `clickhouse`,
 so our containers reach it as `http://clickhouse:8123`.
 
 ```bash
@@ -85,7 +107,7 @@ if ! docker container inspect "$NAME" >/dev/null 2>&1; then
         || { echo "network $NETWORK missing: start the core profile first" >&2; exit 1; }
     docker run -d --name "$NAME" --hostname clickhouse-test \
         --network "$NETWORK" --network-alias clickhouse \
-        -p 0.0.0.0:8123:8123 -v sentinel-clickhouse-data:/var/lib/clickhouse \
+        -p 127.0.0.1:8123:8123 -v sentinel-clickhouse-data:/var/lib/clickhouse \
         "$IMAGE" >/dev/null
     changes+=("container created")
 elif [ "$(docker container inspect -f '{{.State.Running}}' "$NAME")" != true ]; then
@@ -192,9 +214,8 @@ Running it twice changes nothing and prints `no changes`. A script with that pro
 which needs `--cgroupns=host` and a cgroup mount. ClickHouse is not in that image, so the real script installs it
 from the official RPM repository, writes a `config.d/sentinel-listen.xml` so the server listens on every interface,
 and enables and starts it with `systemctl`. We use the official image instead: anyone can download it, ClickHouse
-is already in it, and it listens on every interface already. Like the real script, ours publishes port 8123 on all network
-interfaces (`0.0.0.0`), because the user asked for that on the shared testbed on 2026-12-16. On your own computer,
-write `-p 127.0.0.1:8123:8123` to keep it to your machine. *Unverified:* we have not run this version. The `26.11` tag exists on Docker Hub (checked 2026-12-17). That ClickHouse picks up
+is already in it, and it listens on every interface already. Ours publishes port 8123 on your own computer only (`127.0.0.1`). The real script
+was later changed to `0.0.0.0` (see [chapter 3](03-docker-and-database.md)). *Unverified:* we have not run this version. The `26.11` tag exists on Docker Hub (checked 2026-12-17). That ClickHouse picks up
 a new file in `users.d/` without a restart, and how the official image limits the `default` user, are from
 ClickHouse's documentation, not tested here. If `sentinel_ro` is refused right after the first run,
 `docker restart sentinel-clickhouse-test` once.
@@ -681,9 +702,9 @@ This is the reward for good structure: incidents, flapping, emails and the storm
 6-8). The email already shows the number: the real `render_email` (chapter 7) prints `Value: ...` when the
 incident's detail has a `value`.
 
-One limit, recorded in [metrics-monitoring.md](../concepts/metrics-monitoring.md#clickhouse-rules): renaming or
-deleting a rule leaves an incident it opened open, because nothing checks it any more. Resolve it by hand; there is
-no tool for it yet.
+One limit of this version: renaming or deleting a rule leaves an incident it opened open, because nothing checks
+it any more. Resolve it by hand; there is no tool for it. The real project met this at its largest: when phase 5
+removed the checks, migration `0003` closed every incident they had left open.
 
 Register it. This is the whole `registry.py`; only the `clickhouse_check` lines are new:
 
@@ -711,7 +732,8 @@ HANDLERS: dict[str, Handler] = {
 }
 ```
 
-Chapter 11 adds one more line and gives the final file.
+Chapter 11 adds one more line and gives the final file of the Mini Sentinel. The real `main` has since dropped
+the `clickhouse_check` line and added `em_day`, `index_em_day` and `em_day_mail` instead.
 
 ### Step 5: the command and the containers
 ```python
@@ -809,8 +831,8 @@ error text; `sentinel_ro` has no right to drop anything, so expect a message abo
 You can also see the first lesson below for yourself: `SELECT 1 SETTINGS max_execution_time = 100` (a query that
 tries to raise its own time limit) should be refused too.
 
-Add the tests. This is the real `tests/unit/test_rules.py`, trimmed: the real file also tests `WITH` queries, a
-trailing `;`, a too-short interval, bad field values, a missing file, and every comparison.
+Add the tests. This is the real `tests/unit/test_rules.py` as it was before phase 5, trimmed: the real file also
+tested `WITH` queries, a trailing `;`, a too-short interval, bad field values, a missing file, and every comparison.
 
 ```python
 # file: tests/unit/test_rules.py
@@ -936,7 +958,7 @@ def test_example_rules_load():
     assert [r.id for r in rules] == ["api_tps_low", "api_tps_drop"]
 ```
 
-And the real `tests/integration/test_checks_flow.py`, trimmed. It needs MariaDB (the `engine` fixture from
+And the real `tests/integration/test_checks_flow.py` of that time, trimmed. It needs MariaDB (the `engine` fixture from
 chapter 3) but no ClickHouse: a fake client answers instead. It uses `make_ctx`, `make_settings`, `FakeMailer` and
 `queued` from `tests/helpers.py` (chapters 6 and 7). The real file also sends the email through the worker (with the
 `drain` helper from `tests/integration/test_alert_flow.py`, built in chapters 6 and 7; left out here to keep
@@ -1080,7 +1102,9 @@ git add -A && git commit -m "feat: ClickHouse checks"
 ## Lessons from the real build
 - **A read-only user cannot change its own limits.** ClickHouse refuses any per-query setting from a
   `readonly = 1` user, so the time and row limits live in the user's profile, where the server enforces them
-  (commit `a41b5fd`).
+  (commit `a41b5fd`). That fits a test user made `readonly = 1` by its profile. Phase 5 faced the opposite case:
+  the account given for the real cluster can write, so the rewritten client sends `readonly=1` and the limits
+  with every query instead ([D24](../decisions/d24-data-em-anomalies.md)).
 - **The row limit is 10,000, not 1.** The client library reads about 2,000 rows of `system.settings` when it
   connects, and that counts against the same user's limit. So the server's limit leaves room, and the app itself
   accepts only one row (`a41b5fd`).
@@ -1094,17 +1118,29 @@ git add -A && git commit -m "feat: ClickHouse checks"
   pydantic-settings does (`6368a65`).
 - **A trend is just another query.** The trend rule `api_tps_drop` was added later with no code change, only a
   rule and a test (`d80eb66`).
-- **Not yet against production.** The checks work against the test ClickHouse. The production ClickHouse needs a
-  host and a read-only account from the company (open question 4,
-  [blocked.md](../development/run-logs/blocked.md)), so the real `scheduler` and `worker-checks` stay stopped.
+- **Not against production (at `v0.4.0`).** These checks worked against the test ClickHouse only, because the
+  real cluster and a read-only account were not yet available. Phase 5 later read the real cluster `ch_cluster`,
+  read only, for the table `data_em`. Its `scheduler` and `worker-checks` still stay stopped until a read-only
+  account exists (open question 4, [blocked.md](../development/run-logs/blocked.md)).
 
 ## Where this is in the real project
-| Mini Sentinel | Real code repository |
+This chapter's files, as they are in `main` today. "Gone" means the file is not in `main`; it exists in Git
+history (the note at the top says how to read it).
+
+| Mini Sentinel | Real code repository (`main`) |
 |---|---|
-| `clickhouse/setup_test_clickhouse.sh` | Same path; starts the in-house AlmaLinux image with systemd and installs ClickHouse from RPM |
-| `config/rules/example.yaml`, `src/sentinel/rules/` | Same paths, same content |
-| `src/sentinel/scheduler/main.py`, `sources/clickhouse.py`, `handlers/clickhouse_check.py` | Same paths, same content |
-| `tests/unit/test_rules.py`, `tests/integration/test_checks_flow.py` | Same paths, with more cases |
-| How it behaves | [metrics-monitoring.md, ClickHouse rules](../concepts/metrics-monitoring.md#clickhouse-rules) |
+| `clickhouse/setup_test_clickhouse.sh` | Gone (the in-house AlmaLinux image with systemd and the RPM install, D16). No test ClickHouse exists: tests use `FakeClickHouse` in `tests/helpers.py` |
+| `config/rules/example.yaml` | Gone. The rules now come from the product's own table `roam353_report_celcom.thresholds`, read by `src/sentinel/anomaly/rules.py` |
+| `src/sentinel/rules/loader.py`, `rules/evaluate.py` | Gone. Descendants: `anomaly/rules.py` (reads and checks the rules) and `anomaly/evaluate.py` (compares one hour with the hour before) |
+| `rules_file` and the `clickhouse_*` lines in `settings.py` | `rules_file` is gone. `clickhouse_url` now defaults to `https://10.168.49.13:8443` and `clickhouse_timeout_s` to 150. New: `clickhouse_fallback_url`, `clickhouse_verify_tls`, `clickhouse_ca_file`, `clickhouse_send_limits`, the `batch_*` settings (poll and settle times, backfill email) and the `em_*` settings (minimum events, trend mode) |
+| `src/sentinel/scheduler/main.py` | Same path, rewritten: every `SENTINEL_BATCH_POLL_S` seconds it asks `system.parts` for new batch days and queues `em_day` jobs. The finding logic is the new `scheduler/batches.py` |
+| `src/sentinel/sources/clickhouse.py` | Same path, rewritten: HTTPS to `ch_cluster` with a fallback host, values as server-side parameters, `readonly=1` and limits with every query |
+| `src/sentinel/handlers/clickhouse_check.py` | Gone. Descendants: `handlers/em_day.py` (one batch day), `index_em_day.py` (table cards in Qdrant, chapter 11) and `em_day_mail.py` (the daily email), with `anomaly/em_source.py`, `anomaly/repository.py` and `anomaly/texts.py` |
+| `tests/unit/test_rules.py`, `tests/integration/test_checks_flow.py` | Gone. Descendants include `tests/unit/test_threshold_rules.py`, `test_evaluate.py`, `test_em_source.py`, `test_clickhouse_source.py` and `tests/integration/test_batches.py`, `test_em_day.py` |
+| `scheduler` command in `cli.py` | Same command; its description now reads "Find new data_em batch days and queue them" |
+| The `clickhouse:` incidents | Closed by migration `0003`; the phase 5 results are anomalies in the `anomalies` table, not incidents |
+| The compose `scheduler` and `worker-checks` | Same services, with no mounted `config/rules` folder |
+| How it behaves now | [metrics-monitoring.md, data_em anomalies](../concepts/metrics-monitoring.md#data_em-anomalies) |
+| The phase 3 history | [metrics-monitoring.md, seen working](../concepts/metrics-monitoring.md#seen-working-on-the-testbed) and [D24](../decisions/d24-data-em-anomalies.md) |
 
 Next: [chapter 11, embeddings and Qdrant](11-embeddings-and-qdrant.md).

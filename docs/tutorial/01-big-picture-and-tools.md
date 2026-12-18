@@ -12,7 +12,17 @@ morning. Monitoring software may have seen it, but it sent 400 messages, so the 
 
 Sentinel Agent has two jobs:
 1. **Warn.** Turn many raw signals into one clear email per problem, and one when it is over.
-2. **Explain.** Let people ask "what happened to the payment server?" and answer from stored history.
+2. **Explain.** Let people ask "what happened to the payment server?" and answer from stored history. Since
+   the last phase the AI can also look at live business data, by writing database queries that a guard checks
+   and that can only read.
+
+The finished real system has these parts. Each gets its own chapter, and you build a small version of it:
+- A **receiver**, the front door that accepts alerts, and a **queue** (a table in MariaDB) that holds them.
+- **Workers** that take jobs from the queue, keep a record of each incident and send **emails**.
+- **Zabbix**, which watches servers, and **ClickHouse**, a large analytics database whose daily data batches
+  are checked for sudden changes.
+- **Qdrant**, a store that finds past incidents by meaning, and a **language model** running on your own machine.
+- A **chatbot** on one web page, and a **data agent**: the chatbot's way to query ClickHouse itself.
 
 There is a second, quieter problem: **building** such a thing. It needs a database, a web server, an email
 server and an AI model. Installed by hand, each computer ends up slightly different, and code that works on
@@ -120,10 +130,13 @@ the `main` branch and given a version tag:
 | 2. Zabbix to email | Receiver, worker, incidents, email, storm guard, test Zabbix | `v0.2.0` | 5-9 |
 | 3. Checks and memory | ClickHouse checks, embeddings, Qdrant (189 tests) | `v0.3.0` | 10-11 |
 | 4. Chatbot | Language model, chatbot, web page (237 tests) | `v0.4.0` | 12-14 |
+| 5. Anomalies in `data_em` | Batch days of one ClickHouse table, the product's own threshold rules, one summary email a day. It replaced the phase 3 checks | `v0.5.0` | 10 (a note) |
+| Chat page redo | A page like a chat app, with the route of each answer shown live | `v0.6.0` | 14 |
+| 6. Data agent | The chat model writes guarded, read-only SQL. Qdrant keeps only the table cards (461 tests) | `v0.7.0`, fixes in `v0.7.1` to `v0.7.4` | 16 |
 
-The test counts come from the [change log](../../CHANGELOG.md). In every phase the loop was the same: write
-down what is wanted, write a test, write the code, run all checks, try it on real containers, review it, save
-it. You will follow that loop too.
+The test counts come from the [change log](../../CHANGELOG.md); a row without one has none there. In every
+phase the loop was the same: write down what is wanted, write a test, write the code, run all checks, try it on
+real containers, review it, save it. You will follow that loop too.
 
 ## Lessons from the real build
 - **Look at the machine first.** The proposal's only to-do was to check the host's hardware. It turned out to
@@ -139,6 +152,7 @@ it. You will follow that loop too.
 | Topic | Look at |
 |---|---|
 | All parts and how they connect | [architecture/overview.md](../architecture/overview.md) |
+| What each phase added, and when | [implementation plan](../development/backlog/implementation-plan/index.md) and the [change log](../../CHANGELOG.md) |
 | Every container, port and address | [architecture/topology.md](../architecture/topology.md) |
 | Goals and things that must never happen | [architecture/design.md](../architecture/design.md) |
 | A map of the code: "where to find things" | `README.md` in the code repository |

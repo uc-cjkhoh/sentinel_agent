@@ -48,8 +48,9 @@ never touches your real data. A test that cannot find its database is skipped wi
 6. **Try it for real** with Docker Compose.
 7. **Have it reviewed.** Somebody else, or you tomorrow with fresh eyes, reads the changes: `git diff main`.
 8. **Update the documents in the same change.** Later never comes.
-9. **Merge and tag:** `git switch main && git merge feature/mute-button && git tag v0.3.0`. Your project tagged `v0.1.0` in chapter 8 and `v0.2.0` in chapter 14; the real project tagged
-   `v0.1.0` to `v0.4.0`, one per phase.
+9. **Merge and tag:** `git switch main && git merge feature/mute-button && git tag v0.3.0`. Your project tagged `v0.1.0` in chapter 8 and `v0.2.0` in chapter 14. The real project tags one
+   version per merged piece of work: `v0.1.0` to `v0.4.0` for phases 1 to 4, `v0.5.0` for phase 5 (anomalies in
+   `data_em`), `v0.6.0` for the ChatGPT-style chat page, and `v0.7.0` to `v0.7.4` for phase 6 (the data agent) and its fixes.
 
 ### What to look for in a review
 - Can input from outside reach a query, a command or a page without a check?
@@ -84,8 +85,9 @@ Look closely before you press Enter on the `down -v` line: without `-p clean-che
 |---|---|
 | Start the alerting part | `docker compose --profile core up -d --build` (mariadb, receiver, worker-alerts) |
 | After a schema change, first | `docker compose --profile tools run --rm app migrate` |
-| Add the checks and incident memory | `docker compose --profile checks up -d` (scheduler and worker-checks need a ClickHouse) |
+| Add the checks and incident memory | `docker compose --profile checks up -d` (scheduler and worker-checks need a ClickHouse). In the real project this profile also holds `worker-slow`, `embeddings` and `qdrant`, and the scheduler looks for new batch days of the table `data_em` ([chapter 10](10-clickhouse-checks.md) note) |
 | Add the chatbot | `docker compose --profile chat up -d` (llm, web, embeddings, qdrant) |
+| Switch the data agent on or off | `SENTINEL_AGENT_ENABLED=true` or `false` in `.env`, then recreate `web` ([chapter 16](16-data-agent.md)) |
 | What is running? | `docker compose ps -a` |
 | What did it say? | `docker compose logs --tail 50 worker-alerts` |
 | Is the queue healthy? | `curl -s localhost:8080/healthz/queue` (`dead` should be 0) |
@@ -116,6 +118,9 @@ that way.
   2026-12-16; several have no login and all are plain HTTP or MySQL. The risks and an SSH-tunnel alternative are
   in [topology.md](../architecture/topology.md#reaching-it-from-a-remote-machine).
 - Never run `docker compose config` on a machine with a real `.env`: it prints every secret.
+- Do not point the data agent ([chapter 16](16-data-agent.md)) at a database that holds personal data unless
+  its owner has approved it. The real project did so only with the user's approval, with identifier-like
+  columns blocked by name ([D26](../decisions/d26-llm-data-agent.md)).
 
 ## Troubleshooting
 | What you see | Likely reason | Try |
@@ -131,6 +136,7 @@ that way.
 | `no handler for job type` in `last_error` | The handler is not in `worker/registry.py` | Add it and rebuild |
 | A code change has no effect | The image was not rebuilt | `docker compose --profile core up -d --build` |
 | The chatbot finds nothing | Not indexed, or every score under 0.5 (`MIN_SCORE` in `chatbot/retrieval.py`) | `sentinel index-missing`, then look at the route shown under the answer |
+| The chatbot never uses the data agent | `SENTINEL_AGENT_ENABLED` is false, the agent has no proof of read only access (`agent_ready()`), or an incident record matched the question (the agent runs only when none did) | [Chapter 16](16-data-agent.md); the route under the answer shows which way the question went |
 | A model container stops | Not enough memory, or the model file is not in the model folder | `docker compose logs llm`; check `SENTINEL_MODELS_DIR` and the file name |
 
 ## Exercises
@@ -145,6 +151,8 @@ From easy to hard. Each one except number 3 exists in the real project, so you c
    (chapter 10).
 5. Make the chatbot answer "How long did it last?" about the incident it just named (real:
    `chatbot/graph.py` and `tests/unit/test_refers_back.py`, chapter 13).
+6. Add a prompt-injection sentence to the guard tests and check that the agent refuses it (real:
+   `tests/unit/test_agent_guard.py`, chapter 16).
 
 ## Clean up
 `docker compose --profile "*" down` stops and removes the containers and keeps your data. Adding `-v` deletes the data
@@ -160,14 +168,15 @@ itself. The tools will change over the years. These ideas will not:
 - **Check everything that comes from outside.**
 - **Give each part only the rights it needs.**
 - **Measure before you decide, and write down why.**
+- **A model that writes queries needs a guard that does not trust it.**
 
 ## Where this is in the real project
 | Topic | Look at |
 |---|---|
 | Rules every change must follow | [coding-standards.md](../development/coding-standards.md), [review-guidelines.md](../development/review-guidelines.md) |
 | The real check commands and how to run the stack | [CLAUDE.md](../../CLAUDE.md) section 5 |
-| The real tests | `tests/unit/` (11 files), `tests/integration/` (10 files), `tests/conftest.py`, `tests/helpers.py` in the code repository |
-| How it was really built, hour by hour | [phase 2-4 ledger](../development/run-logs/phase-2-4-ledger.md), [CHANGELOG.md](../../CHANGELOG.md) |
+| The real tests | `tests/unit/` (24 files), `tests/integration/` (14 files), `tests/agent_eval/`, `tests/conftest.py`, `tests/helpers.py` in the code repository (491 tests when `v0.7.1` was tagged; the later count was not checked) |
+| How it was really built, hour by hour | [phase 2-4 ledger](../development/run-logs/phase-2-4-ledger.md) for phases 2 to 4, [CHANGELOG.md](../../CHANGELOG.md) for everything later |
 | What comes next | [backlog](../development/backlog/index.md) |
 | Why each tool was chosen | [decisions](../decisions/README.md) |
 
